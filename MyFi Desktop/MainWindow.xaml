@@ -1,0 +1,122 @@
+﻿<Window x:Class="MyFi_Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        xmlns:local="clr-namespace:MyFi_Desktop"
+        mc:Ignorable="d"
+        Icon="/Assets/new_icon.png"
+        Title="MyFi" Height="720" Width="1080" Background="#F3F4F6">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="250" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <!-- <Button Content="Check" HorizontalAlignment="Center"  VerticalAlignment="Center" Click="CheckButtonClick"/> -->
+
+        <Border Grid.Column="0" Background="White">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="20,30,20,40">
+                    <Image Source="/Assets/new_icon.png" Width="32" Height="32" />
+                    <TextBlock Text="MyFi" FontSize="22" FontWeight="Bold" Foreground="#E65100" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <StackPanel Grid.Row="1" Orientation="Vertical" Margin="10,0,10,0">
+                    <!-- Active Tab (Home/Share) -->
+                    <Button Background="#FFF3E0" BorderThickness="0" Padding="15,12" Margin="0,0,0,10" HorizontalContentAlignment="Left">
+                        <StackPanel Orientation="Horizontal">
+                            <Rectangle Width="4" Height="16" Fill="#E65100" RadiusX="2" RadiusY="2" Margin="0,0,10,0"/>
+                            <!-- Added PNG Icon -->
+                            <Image Source="Assets/home_black.png" Width="18" Height="18" Margin="0,0,10,0" />
+                            <TextBlock Text="Home / Share" Foreground="#E65100" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Inactive Tab (Transfer History) -->
+                    <Button Background="Transparent" BorderThickness="0" Padding="15,12" Margin="0,0,0,10" HorizontalContentAlignment="Left">
+                        <StackPanel Orientation="Horizontal">
+                            <!-- Added PNG Icon -->
+                            <Image Source="Assets/history_black.png" Width="18" Height="18" Margin="14,0,10,0" />
+                            <TextBlock Text="Transfer History" Foreground="#333333" FontSize="14" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Inactive Tab (Settings) -->
+                    <Button Background="Transparent" BorderThickness="0" Padding="15,12" HorizontalContentAlignment="Left">
+                        <StackPanel Orientation="Horizontal">
+                            <!-- Added PNG Icon -->
+                            <Image Source="Assets/setting_black.png" Width="18" Height="18" Margin="14,0,10,0" />
+                            <TextBlock Text="Settings" Foreground="#333333" FontSize="14" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <!-- BOTTOM SECTION: Start/Stop Power Button -->
+                <StackPanel Grid.Row="2" HorizontalAlignment="Center" Margin="0,0,0,30">
+                    <TextBlock Text="Start / Stop" Foreground="#4CAF50" FontSize="12" HorizontalAlignment="Center" Margin="0,0,0,5"/>
+                    <!-- You can replace this with your actual power button image asset later -->
+                    <Button Background="#4CAF50" Width="50" Height="50" BorderThickness="0" Foreground="White" FontSize="20" FontWeight="Bold">
+                        <Button.Resources>
+                            <!-- Quick trick to make the button perfectly round in WPF -->
+                            <Style TargetType="Border">
+                                <Setter Property="CornerRadius" Value="25"/>
+                            </Style>
+                        </Button.Resources>
+                        ⏻
+                        <!-- Unicode power symbol as a temporary placeholder -->
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Column="1" Margin="30">
+            <Grid.RowDefinitions>
+                <!-- The 3D phone takes the flexible space (grows & shrinks with window) -->
+                <RowDefinition Height="*" />
+                <!-- Fixed space for phone name -->
+                <RowDefinition Height="Auto" />
+                <!-- Fixed space for connect button -->
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <!-- 3D Viewer: scales fluidly, with a sensible max cap -->
+            <wv2:WebView2 x:Name="ModelWebView" 
+                   Grid.Row="0"
+                   MaxWidth="450" 
+                   MaxHeight="520"
+                   HorizontalAlignment="Stretch" 
+                   VerticalAlignment="Stretch" />
+            <!-- Placeholder for Item 1: Phone Name -->
+            <TextBlock Grid.Row="1" 
+               Text="Samsung Galaxy S26 Ultra" 
+               FontSize="18" 
+               FontWeight="SemiBold" 
+               Foreground="#212121"
+               HorizontalAlignment="Center" 
+               Margin="0,15,0,10" />
+            <!-- Placeholder for Item 2: Connect Button -->
+            <Button Grid.Row="2" 
+            Content="Connect Device" 
+            Background="#E65100" 
+            Foreground="White" 
+            FontWeight="SemiBold" 
+            Padding="25,10" 
+            BorderThickness="0"
+            HorizontalAlignment="Center" 
+            Cursor="Hand">
+                <Button.Resources>
+                    <Style TargetType="Border">
+                        <Setter Property="CornerRadius" Value="20"/>
+                    </Style>
+                </Button.Resources>
+            </Button>
+        </Grid>
+
+    </Grid>
+</Window>
