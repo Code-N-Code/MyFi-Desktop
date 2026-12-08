@@ -2,7 +2,12 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
+using Windows.Devices.Bluetooth.GenericAttributeProfile;
+using Windows.Storage.Streams;
 
 namespace MyFi_Desktop.BluetoothConnectivity
 {
@@ -25,6 +30,7 @@ namespace MyFi_Desktop.BluetoothConnectivity
     public class BluetoothConnectionService
     {
         private static readonly Guid MyFiUuid = new Guid("b4250400-fb4b-4746-b2b0-93f0e61122c6");
+        private static readonly Guid ConnectionInfoCharUuid = new Guid("b4250401-fb4b-4746-b2b0-93f0e61122c6");
 
         private BluetoothLEAdvertisementWatcher? _watcher;
         private readonly ConcurrentDictionary<ulong, string> _knownDevices = new();
@@ -101,6 +107,56 @@ namespace MyFi_Desktop.BluetoothConnectivity
                 args.RawSignalStrengthInDBm,
                 name,
                 args.Timestamp));
+        }
+
+        public async Task<(string? ServerUrl, string? Error)> ReadServerUrlAsync(ulong bluetoothAddress)
+        {
+            try
+            {
+                using BluetoothLEDevice? device = await BluetoothLEDevice.FromBluetoothAddressAsync(bluetoothAddress);
+                if (device == null)
+                {
+                    return (null, "Could not open Bluetooth LE device.");
+                }
+
+                GattDeviceServicesResult servicesResult = await device.GetGattServicesForUuidAsync(
+                    MyFiUuid,
+                    BluetoothCacheMode.Uncached);
+
+                if (servicesResult.Status != GattCommunicationStatus.Success || servicesResult.Services.Count == 0)
+                {
+                    return (null, $"MyFi GATT service not found ({servicesResult.Status}).");
+                }
+
+                using GattDeviceService service = servicesResult.Services[0];
+                GattCharacteristicsResult charsResult = await service.GetCharacteristicsForUuidAsync(
+                    ConnectionInfoCharUuid,
+                    BluetoothCacheMode.Uncached);
+
+                if (charsResult.Status != GattCommunicationStatus.Success || charsResult.Characteristics.Count == 0)
+                {
+                    return (null, $"Connection info characteristic not found ({charsResult.Status}).");
+                }
+
+                GattCharacteristic characteristic = charsResult.Characteristics[0];
+                GattReadResult readResult = await characteristic.ReadValueAsync(BluetoothCacheMode.Uncached);
+                if (readResult.Status != GattCommunicationStatus.Success)
+                {
+                    return (null, $"Failed to read server URL ({readResult.Status}).");
+                }
+
+                byte[] bytes = new byte[readResult.Value.Length];
+                DataReader.FromBuffer(readResult.Value).ReadBytes(bytes);
+                string serverUrl = Encoding.UTF8.GetString(bytes).Trim();
+
+                Debug.WriteLine($"[MyFi] Read server URL from GATT: {serverUrl}");
+                return (serverUrl, null);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[MyFi] GATT read failed: {ex.Message}");
+                return (null, ex.Message);
+            }
         }
     }
 }

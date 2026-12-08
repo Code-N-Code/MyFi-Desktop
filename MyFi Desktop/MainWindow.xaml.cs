@@ -22,6 +22,8 @@ namespace MyFi_Desktop
 
         private NearbyDeviceEventArgs? _lastDetectedDevice;
         private DateTimeOffset _dismissedUntil = DateTimeOffset.MinValue;
+        private bool _isConnecting;
+        private bool _isConnected;
 
         public MainWindow()
         {
@@ -64,6 +66,11 @@ namespace MyFi_Desktop
             {
                 _lastDetectedDevice = e;
 
+                if (_isConnecting || _isConnected)
+                {
+                    return;
+                }
+
                 DeviceNameText.Text = e.DeviceName;
                 SignalStrengthText.Text = $"Signal: {e.SignalStrengthDbm} dBm · {DescribeSignal(e.SignalStrengthDbm)}";
 
@@ -86,6 +93,12 @@ namespace MyFi_Desktop
 
         private void DeviceTimeoutTimer_Tick(object? sender, EventArgs e)
         {
+            if (_isConnecting || _isConnected)
+            {
+                _deviceTimeoutTimer.Stop();
+                return;
+            }
+
             _deviceTimeoutTimer.Stop();
             _lastDetectedDevice = null;
             NearbyDeviceOverlay.Visibility = Visibility.Collapsed;
@@ -95,13 +108,17 @@ namespace MyFi_Desktop
 
         private void ShowNearbyPopup()
         {
-            ResetConnectButton();
+            if (!_isConnected)
+            {
+                ResetConnectButton();
+            }
             ReopenPopupButton.Visibility = Visibility.Collapsed;
             NearbyDeviceOverlay.Visibility = Visibility.Visible;
         }
 
         private void ResetConnectButton()
         {
+            _isConnected = false;
             ConnectButton.IsEnabled = true;
             ConnectButton.Content = "Connect Device";
         }
@@ -132,16 +149,41 @@ namespace MyFi_Desktop
             }
         }
 
-        private void ConnectButton_Click(object sender, RoutedEventArgs e)
+        private async void ConnectButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_lastDetectedDevice == null)
+            if (_lastDetectedDevice == null || _isConnecting)
             {
                 return;
             }
 
+            _isConnecting = true;
+            _deviceTimeoutTimer.Stop();
             ConnectButton.IsEnabled = false;
             ConnectButton.Content = "Connecting...";
-            Debug.WriteLine($"[MyFi] User requested connection to {_lastDetectedDevice.DeviceName} (0x{_lastDetectedDevice.BluetoothAddress:X})");
+            SignalStrengthText.Text = "Reading ShareServer URL via BLE GATT...";
+
+            NearbyDeviceEventArgs target = _lastDetectedDevice;
+            Debug.WriteLine($"[MyFi] Connecting via GATT to {target.DeviceName} (0x{target.BluetoothAddress:X})");
+
+            var (serverUrl, error) = await _bleService.ReadServerUrlAsync(target.BluetoothAddress);
+            _isConnecting = false;
+
+            if (!string.IsNullOrWhiteSpace(serverUrl))
+            {
+                _isConnected = true;
+                ConnectButton.Content = "Connected";
+                SignalStrengthText.Text = $"Server URL: {serverUrl}";
+                MainStatusTitle.Text = $"Connected to {target.DeviceName}";
+                MainStatusSubtitle.Text = $"Server URL: {serverUrl}";
+                Debug.WriteLine($"[MyFi] Connected! Server URL: {serverUrl}");
+                return;
+            }
+
+            string message = error ?? "Server URL is empty. Make sure ShareServer is running on the phone.";
+            SignalStrengthText.Text = message;
+            ConnectButton.IsEnabled = true;
+            ConnectButton.Content = "Retry Connect";
+            Debug.WriteLine($"[MyFi] Connection failed: {message}");
         }
 
         private void ScanToggleButton_Click(object sender, RoutedEventArgs e)
@@ -150,6 +192,8 @@ namespace MyFi_Desktop
             {
                 _bleService.StopScanning();
                 _deviceTimeoutTimer.Stop();
+                _isConnecting = false;
+                _isConnected = false;
                 _lastDetectedDevice = null;
                 NearbyDeviceOverlay.Visibility = Visibility.Collapsed;
                 ReopenPopupButton.Visibility = Visibility.Collapsed;
