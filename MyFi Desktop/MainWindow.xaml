@@ -60,9 +60,8 @@
 
                 <!-- BOTTOM SECTION: Start/Stop Power Button -->
                 <StackPanel Grid.Row="2" HorizontalAlignment="Center" Margin="0,0,0,30">
-                    <TextBlock Text="Start / Stop" Foreground="#4CAF50" FontSize="12" HorizontalAlignment="Center" Margin="0,0,0,5"/>
-                    <!-- You can replace this with your actual power button image asset later -->
-                    <Button Background="#4CAF50" Width="50" Height="50" BorderThickness="0" Foreground="White" FontSize="20" FontWeight="Bold">
+                    <TextBlock x:Name="ScanStatusText" Text="Scanning" Foreground="#4CAF50" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,0,0,5"/>
+                    <Button x:Name="ScanToggleButton" Background="#4CAF50" Width="50" Height="50" BorderThickness="0" Foreground="White" FontSize="20" FontWeight="Bold" Cursor="Hand" Click="ScanToggleButton_Click">
                         <Button.Resources>
                             <!-- Quick trick to make the button perfectly round in WPF -->
                             <Style TargetType="Border">
@@ -70,52 +69,142 @@
                             </Style>
                         </Button.Resources>
                         ⏻
-                        <!-- Unicode power symbol as a temporary placeholder -->
                     </Button>
                 </StackPanel>
             </Grid>
         </Border>
 
+        <!-- Main Idle / Waiting Area -->
         <Grid Grid.Column="1" Margin="30">
-            <Grid.RowDefinitions>
-                <!-- The 3D phone takes the flexible space (grows & shrinks with window) -->
-                <RowDefinition Height="*" />
-                <!-- Fixed space for phone name -->
-                <RowDefinition Height="Auto" />
-                <!-- Fixed space for connect button -->
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <!-- 3D Viewer: scales fluidly, with a sensible max cap -->
-            <wv2:WebView2 x:Name="ModelWebView" 
-                   Grid.Row="0"
-                   MaxWidth="450" 
-                   MaxHeight="520"
-                   HorizontalAlignment="Stretch" 
-                   VerticalAlignment="Stretch" />
-            <!-- Placeholder for Item 1: Phone Name -->
-            <TextBlock Grid.Row="1" 
-               Text="Samsung Galaxy S26 Ultra" 
-               FontSize="18" 
-               FontWeight="SemiBold" 
-               Foreground="#212121"
-               HorizontalAlignment="Center" 
-               Margin="0,15,0,10" />
-            <!-- Placeholder for Item 2: Connect Button -->
-            <Button Grid.Row="2" 
-            Content="Connect Device" 
-            Background="#E65100" 
-            Foreground="White" 
-            FontWeight="SemiBold" 
-            Padding="25,10" 
-            BorderThickness="0"
-            HorizontalAlignment="Center" 
-            Cursor="Hand">
-                <Button.Resources>
-                    <Style TargetType="Border">
-                        <Setter Property="CornerRadius" Value="20"/>
-                    </Style>
-                </Button.Resources>
-            </Button>
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420">
+                <Border Width="84" Height="84" CornerRadius="42" Background="#FFF3E0" HorizontalAlignment="Center" Margin="0,0,0,20">
+                    <TextBlock Text="📡" FontSize="34" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock x:Name="MainStatusTitle"
+                           Text="Scanning for nearby devices..."
+                           FontSize="22"
+                           FontWeight="SemiBold"
+                           Foreground="#212121"
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"/>
+                <TextBlock x:Name="MainStatusSubtitle"
+                           Text="Keep your Android phone with MyFi nearby. A connection popup will appear automatically."
+                           FontSize="14"
+                           Foreground="#6B7280"
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           Margin="0,10,0,24"/>
+                <Button x:Name="ReopenPopupButton"
+                        Content="Show Nearby Device"
+                        Visibility="Collapsed"
+                        Background="#E65100"
+                        Foreground="White"
+                        FontWeight="SemiBold"
+                        Padding="22,10"
+                        BorderThickness="0"
+                        HorizontalAlignment="Center"
+                        Cursor="Hand"
+                        Click="ReopenPopupButton_Click">
+                    <Button.Resources>
+                        <Style TargetType="Border">
+                            <Setter Property="CornerRadius" Value="20"/>
+                        </Style>
+                    </Button.Resources>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- In-Window Nearby Device Popup Overlay -->
+        <Grid x:Name="NearbyDeviceOverlay"
+              Grid.ColumnSpan="2"
+              Background="#66000000"
+              Visibility="Collapsed">
+            <Border Background="White"
+                    CornerRadius="20"
+                    Width="440"
+                    Padding="24"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="30" ShadowDepth="8" Opacity="0.22" Color="#000000"/>
+                </Border.Effect>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="300" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Header Badge -->
+                    <Border Grid.Row="0" Background="#FFF3E0" CornerRadius="12" Padding="12,5" HorizontalAlignment="Center" Margin="0,0,0,14">
+                        <TextBlock Text="NEARBY DEVICE FOUND" Foreground="#E65100" FontSize="11" FontWeight="Bold"/>
+                    </Border>
+
+                    <!-- 3D Rotating Phone Viewer -->
+                    <Border Grid.Row="1" Background="#F3F4F6" CornerRadius="14" ClipToBounds="True">
+                        <wv2:WebView2 x:Name="ModelWebView"
+                                      HorizontalAlignment="Stretch"
+                                      VerticalAlignment="Stretch" />
+                    </Border>
+
+                    <!-- Device Name -->
+                    <TextBlock x:Name="DeviceNameText"
+                               Grid.Row="2"
+                               Text="Samsung Galaxy S26 Ultra"
+                               FontSize="19"
+                               FontWeight="SemiBold"
+                               Foreground="#212121"
+                               HorizontalAlignment="Center"
+                               Margin="0,16,0,4" />
+
+                    <!-- Signal Strength -->
+                    <TextBlock x:Name="SignalStrengthText"
+                               Grid.Row="3"
+                               Text="Signal strength: -- dBm"
+                               FontSize="13"
+                               Foreground="#6B7280"
+                               HorizontalAlignment="Center"
+                               Margin="0,0,0,20" />
+
+                    <!-- Action Buttons -->
+                    <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button x:Name="DismissButton"
+                                Content="Dismiss"
+                                Background="#F3F4F6"
+                                Foreground="#374151"
+                                FontWeight="SemiBold"
+                                Padding="22,10"
+                                Margin="0,0,12,0"
+                                BorderThickness="0"
+                                Cursor="Hand"
+                                Click="DismissButton_Click">
+                            <Button.Resources>
+                                <Style TargetType="Border">
+                                    <Setter Property="CornerRadius" Value="20"/>
+                                </Style>
+                            </Button.Resources>
+                        </Button>
+                        <Button x:Name="ConnectButton"
+                                Content="Connect Device"
+                                Background="#E65100"
+                                Foreground="White"
+                                FontWeight="SemiBold"
+                                Padding="24,10"
+                                BorderThickness="0"
+                                Cursor="Hand"
+                                Click="ConnectButton_Click">
+                            <Button.Resources>
+                                <Style TargetType="Border">
+                                    <Setter Property="CornerRadius" Value="20"/>
+                                </Style>
+                            </Button.Resources>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
         </Grid>
 
     </Grid>
