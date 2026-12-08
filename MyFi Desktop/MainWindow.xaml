@@ -76,7 +76,7 @@
 
         <!-- Main Idle / Waiting Area -->
         <Grid Grid.Column="1" Margin="30">
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420">
+            <StackPanel x:Name="IdleStatusPanel" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420">
                 <Border Width="84" Height="84" CornerRadius="42" Background="#FFF3E0" HorizontalAlignment="Center" Margin="0,0,0,20">
                     <TextBlock Text="📡" FontSize="34" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
@@ -113,6 +113,155 @@
                     </Button.Resources>
                 </Button>
             </StackPanel>
+
+            <!-- Connected Shared Files View -->
+            <Grid x:Name="SharedFilesPanel" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- Header -->
+                <Border Grid.Row="0" Background="White" CornerRadius="16" Padding="20,16" Margin="0,0,0,16">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock x:Name="ConnectedDeviceTitle"
+                                       Text="Connected Device"
+                                       FontSize="19"
+                                       FontWeight="SemiBold"
+                                       Foreground="#212121" />
+                            <TextBlock x:Name="ConnectedDeviceSubtitle"
+                                       Text="Loading shared files..."
+                                       FontSize="13"
+                                       Foreground="#6B7280"
+                                       Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="RefreshFilesButton"
+                                    Content="Refresh"
+                                    Background="#FFF3E0"
+                                    Foreground="#E65100"
+                                    FontWeight="SemiBold"
+                                    Padding="16,8"
+                                    Margin="0,0,10,0"
+                                    BorderThickness="0"
+                                    Cursor="Hand"
+                                    Click="RefreshFilesButton_Click">
+                                <Button.Resources>
+                                    <Style TargetType="Border">
+                                        <Setter Property="CornerRadius" Value="16"/>
+                                    </Style>
+                                </Button.Resources>
+                            </Button>
+                            <Button x:Name="DisconnectButton"
+                                    Content="Disconnect"
+                                    Background="#F3F4F6"
+                                    Foreground="#374151"
+                                    FontWeight="SemiBold"
+                                    Padding="16,8"
+                                    BorderThickness="0"
+                                    Cursor="Hand"
+                                    Click="DisconnectButton_Click">
+                                <Button.Resources>
+                                    <Style TargetType="Border">
+                                        <Setter Property="CornerRadius" Value="16"/>
+                                    </Style>
+                                </Button.Resources>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- File List -->
+                <Grid Grid.Row="1">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="SharedFilesList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="White" CornerRadius="14" Padding="16,12" Margin="0,0,0,10">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <Border Grid.Column="0" Width="40" Height="40" CornerRadius="10" Background="#FFF3E0" Margin="0,0,14,0">
+                                                <TextBlock Text="{Binding Icon}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
+                                                <TextBlock Text="{Binding Name}"
+                                                           FontSize="14"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="#212121"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Subtitle}"
+                                                           FontSize="12"
+                                                           Foreground="#6B7280"
+                                                           Margin="0,2,0,0" />
+                                            </StackPanel>
+
+                                            <Button Grid.Column="2"
+                                                    Content="Download"
+                                                    Background="#E65100"
+                                                    Foreground="White"
+                                                    FontWeight="SemiBold"
+                                                    Padding="16,8"
+                                                    BorderThickness="0"
+                                                    Cursor="Hand"
+                                                    VerticalAlignment="Center"
+                                                    Tag="{Binding}"
+                                                    Click="DownloadFileButton_Click">
+                                                <Button.Resources>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="CornerRadius" Value="16"/>
+                                                    </Style>
+                                                </Button.Resources>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <TextBlock x:Name="EmptyFilesText"
+                               Text="No files are currently shared. Select a folder on your phone and click Refresh."
+                               FontSize="14"
+                               Foreground="#6B7280"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               MaxWidth="360"
+                               Visibility="Collapsed" />
+                </Grid>
+
+                <!-- Download Status Footer -->
+                <Border Grid.Row="2" Background="White" CornerRadius="14" Padding="16,12" Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock x:Name="DownloadStatusText"
+                                   Text="Files save to Downloads\MyFi"
+                                   FontSize="13"
+                                   Foreground="#374151" />
+                        <ProgressBar x:Name="DownloadProgressBar"
+                                     Height="6"
+                                     Minimum="0"
+                                     Maximum="100"
+                                     Margin="0,8,0,0"
+                                     Foreground="#E65100"
+                                     Background="#F3F4F6"
+                                     BorderThickness="0"
+                                     Visibility="Collapsed" />
+                    </StackPanel>
+                </Border>
+            </Grid>
         </Grid>
 
         <!-- In-Window Nearby Device Popup Overlay -->
