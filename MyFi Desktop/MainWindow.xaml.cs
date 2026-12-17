@@ -33,6 +33,7 @@ namespace MyFi_Desktop
         private bool _isConnected;
         private string? _connectedServerUrl;
         private CancellationTokenSource? _connectCts;
+        private CancellationTokenSource? _chatPollCts;
 
         public MainWindow()
         {
@@ -199,6 +200,7 @@ namespace MyFi_Desktop
                 SharedFilesPanel.Visibility = Visibility.Visible;
                 ConnectedDeviceTitle.Text = target.DeviceName;
 
+                StartChatEventLoop(serverUrl);
                 await LoadSharedFilesAsync();
                 return;
             }
@@ -299,8 +301,41 @@ namespace MyFi_Desktop
             DisconnectCurrentDevice();
         }
 
+        private void StartChatEventLoop(string serverUrl)
+        {
+            _chatPollCts?.Cancel();
+            _chatPollCts?.Dispose();
+            _chatPollCts = new CancellationTokenSource();
+            CancellationToken token = _chatPollCts.Token;
+
+            _ = Task.Run(async () =>
+            {
+                await _shareClient.WatchChatEventsAsync(
+                    serverUrl,
+                    chatEvent =>
+                    {
+                        Dispatcher.BeginInvoke(() => OnChatEventReceived(chatEvent));
+                    },
+                    ex => Debug.WriteLine($"[MyFi] Chat event poll error: {ex.Message}"),
+                    token);
+            }, token);
+        }
+
+        private void OnChatEventReceived(ChatEventItem chatEvent)
+        {
+            Debug.WriteLine($"[MyFi] Live event #{chatEvent.Seq} {chatEvent.Type} from {chatEvent.Sender}: {chatEvent.Text}");
+            if (string.Equals(chatEvent.Type, "TEXT", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(chatEvent.Sender, "DESKTOP", StringComparison.OrdinalIgnoreCase))
+            {
+                DownloadStatusText.Text = $"Phone: {chatEvent.Text}";
+            }
+        }
+
         private void DisconnectCurrentDevice()
         {
+            _chatPollCts?.Cancel();
+            _chatPollCts?.Dispose();
+            _chatPollCts = null;
             _isConnected = false;
             _connectedServerUrl = null;
             SharedFilesList.ItemsSource = null;
@@ -351,6 +386,8 @@ namespace MyFi_Desktop
 
         protected override void OnClosed(EventArgs e)
         {
+            _connectCts?.Cancel();
+            _chatPollCts?.Cancel();
             _deviceTimeoutTimer.Stop();
             _bleService.DeviceDetected -= OnBleDeviceDetected;
             _bleService.StopScanning();

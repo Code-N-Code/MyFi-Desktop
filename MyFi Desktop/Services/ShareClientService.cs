@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -30,6 +31,100 @@ namespace MyFi_Desktop.Services
                 cancellationToken: cancellationToken);
 
             return files ?? new List<SharedFileItem>();
+        }
+
+        public async Task<ChatEventsResponse> GetChatEventsAsync(
+            string serverUrl,
+            long sinceSeq = 0,
+            int waitMs = 15000,
+            CancellationToken cancellationToken = default)
+        {
+            string url = $"{serverUrl.TrimEnd('/')}/api/chat/events?since={sinceSeq}&waitMs={waitMs}";
+            using HttpResponseMessage response = await _httpClient.GetAsync(url, cancellationToken);
+            response.EnsureSuccessStatusCode();
+
+            await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            ChatEventsResponse? batch = await JsonSerializer.DeserializeAsync<ChatEventsResponse>(
+                stream,
+                cancellationToken: cancellationToken);
+
+            return batch ?? new ChatEventsResponse();
+        }
+
+        public async Task<ChatEventItem?> SendChatMessageAsync(
+            string serverUrl,
+            string text,
+            string? peerName = null,
+            CancellationToken cancellationToken = default)
+        {
+            string url = $"{serverUrl.TrimEnd('/')}/api/chat/message";
+            string payload = JsonSerializer.Serialize(new
+            {
+                sender = "DESKTOP",
+                peerName = string.IsNullOrWhiteSpace(peerName) ? Environment.MachineName : peerName,
+                text
+            });
+
+            using StringContent content = new(payload, Encoding.UTF8, "application/json");
+            using HttpResponseMessage response = await _httpClient.PostAsync(url, content, cancellationToken);
+            response.EnsureSuccessStatusCode();
+
+            await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            ChatMessageResponse? result = await JsonSerializer.DeserializeAsync<ChatMessageResponse>(
+                stream,
+                cancellationToken: cancellationToken);
+
+            return result?.Event;
+        }
+
+        public async Task WatchChatEventsAsync(
+            string serverUrl,
+            Action<ChatEventItem> onEvent,
+            Action<Exception>? onError = null,
+            CancellationToken cancellationToken = default)
+        {
+            long sinceSeq = 0;
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                try
+                {
+                    ChatEventsResponse batch = await GetChatEventsAsync(
+                        serverUrl,
+                        sinceSeq,
+                        waitMs: 15000,
+                        cancellationToken: cancellationToken);
+
+                    if (batch.LatestSeq > sinceSeq)
+                    {
+                        sinceSeq = batch.LatestSeq;
+                    }
+
+                    foreach (ChatEventItem item in batch.Events)
+                    {
+                        if (item.Seq > sinceSeq)
+                        {
+                            sinceSeq = item.Seq;
+                        }
+                        onEvent(item);
+                    }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    onError?.Invoke(ex);
+                    try
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                }
+            }
         }
 
         public async Task<string> DownloadFileAsync(
