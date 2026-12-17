@@ -100,7 +100,8 @@ namespace MyFi_Desktop.Services
             string serverUrl,
             string localFilePath,
             IProgress<TransferProgressInfo>? progress = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string? peerName = null)
         {
             string fileName = Path.GetFileName(localFilePath);
             string url = $"{serverUrl.TrimEnd('/')}/upload";
@@ -131,6 +132,8 @@ namespace MyFi_Desktop.Services
                 Content = multipart
             };
             request.Headers.TransferEncodingChunked = false;
+            string resolvedPeer = string.IsNullOrWhiteSpace(peerName) ? Environment.MachineName : peerName.Trim();
+            request.Headers.TryAddWithoutValidation("X-MyFi-Peer", resolvedPeer);
 
             using HttpResponseMessage response = await _httpClient.SendAsync(
                 request,

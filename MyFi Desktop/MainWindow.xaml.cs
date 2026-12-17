@@ -1141,7 +1141,7 @@ namespace MyFi_Desktop
                         : $"{formattedSize} · {card.Progress}% · {info.SpeedText}";
                 });
 
-                await _shareClient.UploadFileAsync(serverUrl, localPath, progress, token);
+                await _shareClient.UploadFileAsync(serverUrl, localPath, progress, token, _settings.DesktopName);
 
                 card.IsInProgress = false;
                 card.Progress = 100;
