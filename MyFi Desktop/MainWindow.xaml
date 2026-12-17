@@ -744,16 +744,33 @@
                                                         </StackPanel>
                                                     </Grid>
 
-                                                    <ProgressBar Grid.Row="1"
-                                                                 Value="{Binding Progress}"
-                                                                 Minimum="0"
-                                                                 Maximum="100"
-                                                                 Height="5"
-                                                                 Margin="0,10,0,0"
-                                                                 Foreground="#EA580C"
-                                                                 Background="#E5E7EB"
-                                                                 BorderThickness="0"
-                                                                 Visibility="{Binding IsInProgress, Converter={StaticResource BoolToVis}}" />
+                                                    <Grid Grid.Row="1"
+                                                          Margin="0,10,0,0"
+                                                          Visibility="{Binding IsInProgress, Converter={StaticResource BoolToVis}}">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <ProgressBar Grid.Column="0"
+                                                                     Value="{Binding Progress}"
+                                                                     Minimum="0"
+                                                                     Maximum="100"
+                                                                     Height="5"
+                                                                     MinWidth="150"
+                                                                     VerticalAlignment="Center"
+                                                                     Foreground="#EA580C"
+                                                                     Background="#E5E7EB"
+                                                                     BorderThickness="0" />
+                                                        <Button Grid.Column="1"
+                                                                Content="Cancel"
+                                                                Style="{StaticResource PillButtonStyle}"
+                                                                Foreground="#DC2626"
+                                                                Padding="10,3"
+                                                                FontSize="11.5"
+                                                                Margin="10,0,0,0"
+                                                                Tag="{Binding}"
+                                                                Click="CancelTransferButton_Click" />
+                                                    </Grid>
 
                                                     <StackPanel Grid.Row="2"
                                                                 Orientation="Horizontal"
@@ -810,16 +827,33 @@
                                                                        Margin="0,2,0,0" />
                                                         </StackPanel>
                                                     </Grid>
-                                                    <ProgressBar Grid.Row="1"
-                                                                 Value="{Binding Progress}"
-                                                                 Minimum="0"
-                                                                 Maximum="100"
-                                                                 Height="5"
-                                                                 Margin="0,10,0,0"
-                                                                 Foreground="#EA580C"
-                                                                 Background="#E5E7EB"
-                                                                 BorderThickness="0"
-                                                                 Visibility="{Binding IsInProgress, Converter={StaticResource BoolToVis}}" />
+                                                    <Grid Grid.Row="1"
+                                                          Margin="0,10,0,0"
+                                                          Visibility="{Binding IsInProgress, Converter={StaticResource BoolToVis}}">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <ProgressBar Grid.Column="0"
+                                                                     Value="{Binding Progress}"
+                                                                     Minimum="0"
+                                                                     Maximum="100"
+                                                                     Height="5"
+                                                                     MinWidth="150"
+                                                                     VerticalAlignment="Center"
+                                                                     Foreground="#EA580C"
+                                                                     Background="#E5E7EB"
+                                                                     BorderThickness="0" />
+                                                        <Button Grid.Column="1"
+                                                                Content="Cancel"
+                                                                Style="{StaticResource PillButtonStyle}"
+                                                                Foreground="#DC2626"
+                                                                Padding="10,3"
+                                                                FontSize="11.5"
+                                                                Margin="10,0,0,0"
+                                                                Tag="{Binding}"
+                                                                Click="CancelTransferButton_Click" />
+                                                    </Grid>
                                                 </Grid>
                                             </Border>
 

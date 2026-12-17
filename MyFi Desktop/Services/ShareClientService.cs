@@ -101,7 +101,8 @@ namespace MyFi_Desktop.Services
             string localFilePath,
             IProgress<TransferProgressInfo>? progress = null,
             CancellationToken cancellationToken = default,
-            string? peerName = null)
+            string? peerName = null,
+            string? uploadId = null)
         {
             string fileName = Path.GetFileName(localFilePath);
             string url = $"{serverUrl.TrimEnd('/')}/upload";
@@ -135,11 +136,38 @@ namespace MyFi_Desktop.Services
             string resolvedPeer = string.IsNullOrWhiteSpace(peerName) ? Environment.MachineName : peerName.Trim();
             request.Headers.TryAddWithoutValidation("X-MyFi-Peer", resolvedPeer);
             request.Headers.TryAddWithoutValidation("X-MyFi-File-Size", fileStream.Length.ToString());
+            if (!string.IsNullOrWhiteSpace(uploadId))
+            {
+                request.Headers.TryAddWithoutValidation("X-MyFi-Upload-Id", uploadId.Trim());
+            }
 
             using HttpResponseMessage response = await _httpClient.SendAsync(
                 request,
                 HttpCompletionOption.ResponseHeadersRead,
                 cancellationToken);
+            response.EnsureSuccessStatusCode();
+        }
+
+        public async Task CancelTransferAsync(
+            string serverUrl,
+            string transferId,
+            string downloadPath,
+            string fileName,
+            string? peerName = null,
+            CancellationToken cancellationToken = default)
+        {
+            string url = $"{serverUrl.TrimEnd('/')}/api/chat/cancel";
+            string payload = JsonSerializer.Serialize(new
+            {
+                sender = "DESKTOP",
+                peerName = string.IsNullOrWhiteSpace(peerName) ? Environment.MachineName : peerName.Trim(),
+                transferId = transferId ?? string.Empty,
+                downloadPath = downloadPath ?? string.Empty,
+                fileName = fileName ?? string.Empty
+            });
+
+            using StringContent content = new(payload, Encoding.UTF8, "application/json");
+            using HttpResponseMessage response = await _httpClient.PostAsync(url, content, cancellationToken);
             response.EnsureSuccessStatusCode();
         }
 

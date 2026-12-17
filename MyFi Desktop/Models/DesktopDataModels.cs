@@ -106,6 +106,8 @@ namespace MyFi_Desktop.Models
         private bool _showDateHeader;
 
         public string Id { get; init; } = Guid.NewGuid().ToString("N");
+        public string TransferId { get; set; } = string.Empty;
+        public string DownloadPath { get; set; } = string.Empty;
         public string PeerName { get; init; } = string.Empty;
         public bool IsOutgoing { get; init; }
         public bool IsText { get; init; }

@@ -32,6 +32,9 @@ namespace MyFi_Desktop.Models
         [JsonPropertyName("downloadPath")]
         public string DownloadPath { get; set; } = string.Empty;
 
+        [JsonPropertyName("uploadId")]
+        public string UploadId { get; set; } = string.Empty;
+
         [JsonPropertyName("timestamp")]
         public long Timestamp { get; set; }
     }

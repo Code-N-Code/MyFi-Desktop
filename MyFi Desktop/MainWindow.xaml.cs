@@ -41,6 +41,21 @@ namespace MyFi_Desktop
         private readonly ObservableCollection<PairedPhoneViewItem> _pairedPhones = new();
         private readonly ObservableCollection<ChatTimelineItem> _visibleChatItems = new();
         private readonly List<ChatTimelineItem> _activePeerItems = new();
+        private readonly Dictionary<string, ActiveTransferEntry> _activeTransfers = new(StringComparer.Ordinal);
+
+        private sealed class ActiveTransferEntry
+        {
+            public ChatTimelineItem Card { get; }
+            public CancellationTokenSource Cts { get; }
+            public bool CancelledLocally { get; set; }
+            public bool CancelledByPhone { get; set; }
+
+            public ActiveTransferEntry(ChatTimelineItem card, CancellationTokenSource cts)
+            {
+                Card = card;
+                Cts = cts;
+            }
+        }
 
         private DesktopSettings _settings;
         private WorkspaceScreen _currentScreen = WorkspaceScreen.Home;
@@ -474,6 +489,12 @@ namespace MyFi_Desktop
 
         private void DisconnectCurrentDevice()
         {
+            foreach (ActiveTransferEntry entry in _activeTransfers.Values)
+            {
+                entry.Cts.Cancel();
+            }
+            _activeTransfers.Clear();
+
             _chatPollCts?.Cancel();
             _chatPollCts?.Dispose();
             _chatPollCts = null;
@@ -778,22 +799,120 @@ namespace MyFi_Desktop
                 && _settings.AutoDownloadOfferedFiles)
             {
                 _ = AutoDownloadOfferedFileAsync(peer, chatEvent);
+                return;
+            }
+
+            if (string.Equals(chatEvent.Type, "TRANSFER_CANCELLED", StringComparison.OrdinalIgnoreCase))
+            {
+                HandleRemoteCancellation(chatEvent);
+            }
+        }
+
+        private void HandleRemoteCancellation(ChatEventItem chatEvent)
+        {
+            ActiveTransferEntry? target = FindActiveTransfer(chatEvent.UploadId, chatEvent.DownloadPath);
+            if (target == null)
+            {
+                return;
+            }
+
+            target.CancelledByPhone = true;
+            target.Cts.Cancel();
+            target.Card.IsInProgress = false;
+            target.Card.StatusText = $"{DesktopStorageService.FormatSize(target.Card.SizeBytes)} · Cancelled";
+        }
+
+        private ActiveTransferEntry? FindActiveTransfer(string? transferId, string? downloadPath)
+        {
+            if (!string.IsNullOrWhiteSpace(transferId)
+                && _activeTransfers.TryGetValue(transferId.Trim(), out ActiveTransferEntry? byId))
+            {
+                return byId;
+            }
+            if (!string.IsNullOrWhiteSpace(downloadPath))
+            {
+                string derived = DeriveOfferTransferId(downloadPath);
+                if (!string.IsNullOrWhiteSpace(derived)
+                    && _activeTransfers.TryGetValue(derived, out ActiveTransferEntry? byDerived))
+                {
+                    return byDerived;
+                }
+                if (_activeTransfers.TryGetValue(downloadPath.Trim(), out ActiveTransferEntry? byPath))
+                {
+                    return byPath;
+                }
+            }
+            return null;
+        }
+
+        private static string DeriveOfferTransferId(string downloadPath)
+        {
+            int idx = downloadPath.IndexOf("id=", StringComparison.OrdinalIgnoreCase);
+            if (idx < 0)
+            {
+                return downloadPath;
+            }
+            string raw = downloadPath.Substring(idx + 3);
+            int amp = raw.IndexOf('&');
+            if (amp >= 0)
+            {
+                raw = raw.Substring(0, amp);
+            }
+            return int.TryParse(raw.Trim(), out int id) ? $"offer-{id}" : downloadPath;
+        }
+
+        private async void CancelTransferButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || button.Tag is not ChatTimelineItem card)
+            {
+                return;
+            }
+
+            string formattedSize = DesktopStorageService.FormatSize(card.SizeBytes);
+            if (_activeTransfers.TryGetValue(card.TransferId, out ActiveTransferEntry? entry))
+            {
+                entry.CancelledLocally = true;
+                entry.Cts.Cancel();
+            }
+
+            card.IsInProgress = false;
+            card.StatusText = $"{formattedSize} · Cancelled";
+
+            if (_isConnected && !string.IsNullOrWhiteSpace(_connectedServerUrl))
+            {
+                try
+                {
+                    await _shareClient.CancelTransferAsync(
+                        _connectedServerUrl,
+                        card.TransferId,
+                        card.DownloadPath,
+                        card.Title,
+                        _settings.DesktopName);
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[MyFi] Failed to notify cancel: {ex.Message}");
+                }
             }
         }
 
         private async Task AutoDownloadOfferedFileAsync(string peer, ChatEventItem chatEvent)
         {
             string? serverUrl = _connectedServerUrl;
-            CancellationToken token = _chatPollCts?.Token ?? CancellationToken.None;
-            if (string.IsNullOrWhiteSpace(serverUrl) || token.IsCancellationRequested)
+            CancellationToken pollToken = _chatPollCts?.Token ?? CancellationToken.None;
+            if (string.IsNullOrWhiteSpace(serverUrl) || pollToken.IsCancellationRequested)
             {
                 return;
             }
 
+            string transferId = DeriveOfferTransferId(chatEvent.DownloadPath);
+            CancellationTokenSource linkedCts = CancellationTokenSource.CreateLinkedTokenSource(pollToken);
             DateTimeOffset now = DateTimeOffset.UtcNow;
             string formattedSize = DesktopStorageService.FormatSize(chatEvent.SizeBytes);
             ChatTimelineItem card = new()
             {
+                TransferId = transferId,
+                DownloadPath = chatEvent.DownloadPath,
                 PeerName = peer,
                 IsOutgoing = false,
                 IsText = false,
@@ -806,6 +925,9 @@ namespace MyFi_Desktop
                 Progress = 0
             };
 
+            ActiveTransferEntry entry = new(card, linkedCts);
+            _activeTransfers[transferId] = entry;
+
             if (string.Equals(_chatPeerName, peer, StringComparison.OrdinalIgnoreCase))
             {
                 _activePeerItems.Add(card);
@@ -815,12 +937,17 @@ namespace MyFi_Desktop
 
             try
             {
-                await _autoDownloadLock.WaitAsync(token);
+                await _autoDownloadLock.WaitAsync(linkedCts.Token);
             }
             catch (OperationCanceledException)
             {
                 card.IsInProgress = false;
-                card.StatusText = $"{formattedSize} · Cancelled";
+                if (!entry.CancelledByPhone && !entry.CancelledLocally)
+                {
+                    card.StatusText = $"{formattedSize} · Cancelled";
+                }
+                _activeTransfers.Remove(transferId);
+                linkedCts.Dispose();
                 return;
             }
 
@@ -836,6 +963,7 @@ namespace MyFi_Desktop
                 card.StatusText = $"{formattedSize} · Downloading...";
                 Progress<TransferProgressInfo> progress = new(info =>
                 {
+                    if (entry.CancelledByPhone || entry.CancelledLocally) return;
                     card.Progress = (int)Math.Round(info.Percentage);
                     card.StatusText = string.IsNullOrEmpty(info.SpeedText)
                         ? $"{formattedSize} · {card.Progress}%"
@@ -849,7 +977,7 @@ namespace MyFi_Desktop
                     chatEvent.SizeBytes,
                     _settings.SaveFolder,
                     progress,
-                    token);
+                    linkedCts.Token);
 
                 card.IsInProgress = false;
                 card.Progress = 100;
@@ -861,16 +989,24 @@ namespace MyFi_Desktop
             catch (OperationCanceledException)
             {
                 card.IsInProgress = false;
-                card.StatusText = $"{formattedSize} · Cancelled";
+                if (!entry.CancelledByPhone && !entry.CancelledLocally)
+                {
+                    card.StatusText = $"{formattedSize} · Cancelled";
+                }
             }
             catch (Exception ex)
             {
                 card.IsInProgress = false;
-                card.StatusText = $"{formattedSize} · Failed: {ex.Message}";
-                Debug.WriteLine($"[MyFi] Auto-download failed: {ex.Message}");
+                if (!entry.CancelledByPhone && !entry.CancelledLocally)
+                {
+                    card.StatusText = $"{formattedSize} · Failed: {ex.Message}";
+                    Debug.WriteLine($"[MyFi] Auto-download failed: {ex.Message}");
+                }
             }
             finally
             {
+                _activeTransfers.Remove(transferId);
+                linkedCts.Dispose();
                 _autoDownloadLock.Release();
             }
         }
@@ -1073,7 +1209,7 @@ namespace MyFi_Desktop
 
             string serverUrl = _connectedServerUrl;
             string peerName = _connectedPeerName;
-            CancellationToken token = _chatPollCts?.Token ?? CancellationToken.None;
+            CancellationToken pollToken = _chatPollCts?.Token ?? CancellationToken.None;
 
             foreach (string path in filePaths)
             {
@@ -1081,9 +1217,12 @@ namespace MyFi_Desktop
                 long sizeBytes = info.Exists ? info.Length : 0L;
                 string formattedSize = DesktopStorageService.FormatSize(sizeBytes);
                 DateTimeOffset now = DateTimeOffset.UtcNow;
+                string uploadId = Guid.NewGuid().ToString("N");
+                CancellationTokenSource linkedCts = CancellationTokenSource.CreateLinkedTokenSource(pollToken);
 
                 ChatTimelineItem card = new()
                 {
+                    TransferId = uploadId,
                     PeerName = peerName,
                     IsOutgoing = true,
                     IsText = false,
@@ -1097,29 +1236,38 @@ namespace MyFi_Desktop
                     Progress = 0
                 };
 
+                ActiveTransferEntry entry = new(card, linkedCts);
+                _activeTransfers[uploadId] = entry;
+
                 _activePeerItems.Add(card);
                 ApplyChatFilter();
                 ScrollChatToBottom();
 
-                _ = UploadQueuedFileAsync(serverUrl, path, card, formattedSize, token);
+                _ = UploadQueuedFileAsync(serverUrl, path, uploadId, entry, formattedSize);
             }
         }
 
         private async Task UploadQueuedFileAsync(
             string serverUrl,
             string localPath,
-            ChatTimelineItem card,
-            string formattedSize,
-            CancellationToken token)
+            string uploadId,
+            ActiveTransferEntry entry,
+            string formattedSize)
         {
+            ChatTimelineItem card = entry.Card;
             try
             {
-                await _uploadLock.WaitAsync(token);
+                await _uploadLock.WaitAsync(entry.Cts.Token);
             }
             catch (OperationCanceledException)
             {
                 card.IsInProgress = false;
-                card.StatusText = $"{formattedSize} · Cancelled";
+                if (!entry.CancelledByPhone && !entry.CancelledLocally)
+                {
+                    card.StatusText = $"{formattedSize} · Cancelled";
+                }
+                _activeTransfers.Remove(uploadId);
+                entry.Cts.Dispose();
                 return;
             }
 
@@ -1135,13 +1283,20 @@ namespace MyFi_Desktop
                 card.StatusText = $"{formattedSize} · Sending...";
                 Progress<TransferProgressInfo> progress = new(info =>
                 {
+                    if (entry.CancelledByPhone || entry.CancelledLocally) return;
                     card.Progress = (int)Math.Round(info.Percentage);
                     card.StatusText = string.IsNullOrEmpty(info.SpeedText)
                         ? $"{formattedSize} · {card.Progress}%"
                         : $"{formattedSize} · {card.Progress}% · {info.SpeedText}";
                 });
 
-                await _shareClient.UploadFileAsync(serverUrl, localPath, progress, token, _settings.DesktopName);
+                await _shareClient.UploadFileAsync(
+                    serverUrl,
+                    localPath,
+                    progress,
+                    entry.Cts.Token,
+                    _settings.DesktopName,
+                    uploadId);
 
                 card.IsInProgress = false;
                 card.Progress = 100;
@@ -1152,16 +1307,24 @@ namespace MyFi_Desktop
             catch (OperationCanceledException)
             {
                 card.IsInProgress = false;
-                card.StatusText = $"{formattedSize} · Cancelled";
+                if (!entry.CancelledByPhone && !entry.CancelledLocally)
+                {
+                    card.StatusText = $"{formattedSize} · Cancelled";
+                }
             }
             catch (Exception ex)
             {
                 card.IsInProgress = false;
-                card.StatusText = $"{formattedSize} · Failed: {ex.Message}";
-                Debug.WriteLine($"[MyFi] Upload failed: {ex.Message}");
+                if (!entry.CancelledByPhone && !entry.CancelledLocally)
+                {
+                    card.StatusText = $"{formattedSize} · Failed: {ex.Message}";
+                    Debug.WriteLine($"[MyFi] Upload failed: {ex.Message}");
+                }
             }
             finally
             {
+                _activeTransfers.Remove(uploadId);
+                entry.Cts.Dispose();
                 _uploadLock.Release();
             }
         }
