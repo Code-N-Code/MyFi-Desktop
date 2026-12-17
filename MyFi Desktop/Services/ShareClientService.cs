@@ -84,17 +84,37 @@ namespace MyFi_Desktop.Services
             CancellationToken cancellationToken = default)
         {
             long sinceSeq = 0;
+            bool initialized = false;
+
             while (!cancellationToken.IsCancellationRequested)
             {
                 try
                 {
+                    if (!initialized)
+                    {
+                        // Skip buffered events from prior connections and only react to new events.
+                        ChatEventsResponse initial = await GetChatEventsAsync(
+                            serverUrl,
+                            sinceSeq: 0,
+                            waitMs: 0,
+                            cancellationToken: cancellationToken);
+                        sinceSeq = initial.LatestSeq;
+                        initialized = true;
+                        continue;
+                    }
+
                     ChatEventsResponse batch = await GetChatEventsAsync(
                         serverUrl,
                         sinceSeq,
                         waitMs: 15000,
                         cancellationToken: cancellationToken);
 
-                    if (batch.LatestSeq > sinceSeq)
+                    if (batch.LatestSeq < sinceSeq)
+                    {
+                        // Phone restarted its event channel and reset sequence numbers.
+                        sinceSeq = batch.LatestSeq;
+                    }
+                    else if (batch.LatestSeq > sinceSeq)
                     {
                         sinceSeq = batch.LatestSeq;
                     }
