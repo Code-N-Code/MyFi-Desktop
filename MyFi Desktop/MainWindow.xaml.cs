@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -31,6 +32,7 @@ namespace MyFi_Desktop
         private bool _isConnecting;
         private bool _isConnected;
         private string? _connectedServerUrl;
+        private CancellationTokenSource? _connectCts;
 
         public MainWindow()
         {
@@ -139,6 +141,7 @@ namespace MyFi_Desktop
 
         private void DismissButton_Click(object sender, RoutedEventArgs e)
         {
+            _connectCts?.Cancel();
             NearbyDeviceOverlay.Visibility = Visibility.Collapsed;
             _dismissedUntil = DateTimeOffset.UtcNow.Add(DismissCooldown);
 
@@ -165,14 +168,20 @@ namespace MyFi_Desktop
 
             _isConnecting = true;
             _deviceTimeoutTimer.Stop();
+            _connectCts?.Cancel();
+            _connectCts = new CancellationTokenSource();
             ConnectButton.IsEnabled = false;
             ConnectButton.Content = "Connecting...";
-            SignalStrengthText.Text = "Reading ShareServer URL via BLE GATT...";
+            SignalStrengthText.Text = "Sending connection request...";
 
             NearbyDeviceEventArgs target = _lastDetectedDevice;
             Debug.WriteLine($"[MyFi] Connecting via GATT to {target.DeviceName} (0x{target.BluetoothAddress:X})");
 
-            var (serverUrl, error) = await _bleService.ReadServerUrlAsync(target.BluetoothAddress);
+            Progress<string> statusProgress = new(status => SignalStrengthText.Text = status);
+            var (serverUrl, error) = await _bleService.ReadServerUrlAsync(
+                target.BluetoothAddress,
+                statusProgress,
+                _connectCts.Token);
             _isConnecting = false;
 
             if (!string.IsNullOrWhiteSpace(serverUrl))

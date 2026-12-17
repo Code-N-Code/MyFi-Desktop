@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
@@ -31,6 +32,8 @@ namespace MyFi_Desktop.BluetoothConnectivity
     {
         private static readonly Guid MyFiUuid = new Guid("b4250400-fb4b-4746-b2b0-93f0e61122c6");
         private static readonly Guid ConnectionInfoCharUuid = new Guid("b4250401-fb4b-4746-b2b0-93f0e61122c6");
+        private static readonly Guid ConnectionRequestCharUuid = new Guid("b4250402-fb4b-4746-b2b0-93f0e61122c6");
+        private const string PrefixApproved = "APPROVED|";
 
         private BluetoothLEAdvertisementWatcher? _watcher;
         private readonly ConcurrentDictionary<ulong, string> _knownDevices = new();
@@ -109,7 +112,10 @@ namespace MyFi_Desktop.BluetoothConnectivity
                 args.Timestamp));
         }
 
-        public async Task<(string? ServerUrl, string? Error)> ReadServerUrlAsync(ulong bluetoothAddress)
+        public async Task<(string? ServerUrl, string? Error)> ReadServerUrlAsync(
+            ulong bluetoothAddress,
+            IProgress<string>? statusProgress = null,
+            CancellationToken cancellationToken = default)
         {
             try
             {
@@ -129,6 +135,11 @@ namespace MyFi_Desktop.BluetoothConnectivity
                 }
 
                 using GattDeviceService service = servicesResult.Services[0];
+
+                // Send PC name so Android can prompt the user with our real hostname
+                statusProgress?.Report("Sending connection request...");
+                await SendConnectionRequestAsync(service);
+
                 GattCharacteristicsResult charsResult = await service.GetCharacteristicsForUuidAsync(
                     ConnectionInfoCharUuid,
                     BluetoothCacheMode.Uncached);
@@ -138,25 +149,71 @@ namespace MyFi_Desktop.BluetoothConnectivity
                     return (null, $"Connection info characteristic not found ({charsResult.Status}).");
                 }
 
-                GattCharacteristic characteristic = charsResult.Characteristics[0];
-                GattReadResult readResult = await characteristic.ReadValueAsync(BluetoothCacheMode.Uncached);
-                if (readResult.Status != GattCommunicationStatus.Success)
+                GattCharacteristic infoCharacteristic = charsResult.Characteristics[0];
+                const int maxAttempts = 60; // 30 seconds total
+
+                for (int attempt = 0; attempt < maxAttempts; attempt++)
                 {
-                    return (null, $"Failed to read server URL ({readResult.Status}).");
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    GattReadResult readResult = await infoCharacteristic.ReadValueAsync(BluetoothCacheMode.Uncached);
+                    if (readResult.Status != GattCommunicationStatus.Success)
+                    {
+                        return (null, $"Failed to read server URL ({readResult.Status}).");
+                    }
+
+                    byte[] bytes = new byte[readResult.Value.Length];
+                    DataReader.FromBuffer(readResult.Value).ReadBytes(bytes);
+                    string payload = Encoding.UTF8.GetString(bytes).Trim();
+
+                    if (payload == "PENDING")
+                    {
+                        statusProgress?.Report("Waiting for approval on phone...");
+                        await Task.Delay(500, cancellationToken);
+                        continue;
+                    }
+
+                    if (payload == "DECLINED")
+                    {
+                        return (null, "Connection declined on phone.");
+                    }
+
+                    string serverUrl = payload.StartsWith(PrefixApproved, StringComparison.Ordinal)
+                        ? payload.Substring(PrefixApproved.Length).Trim()
+                        : payload;
+
+                    Debug.WriteLine($"[MyFi] Read server URL from GATT: {serverUrl}");
+                    return (serverUrl, null);
                 }
 
-                byte[] bytes = new byte[readResult.Value.Length];
-                DataReader.FromBuffer(readResult.Value).ReadBytes(bytes);
-                string serverUrl = Encoding.UTF8.GetString(bytes).Trim();
-
-                Debug.WriteLine($"[MyFi] Read server URL from GATT: {serverUrl}");
-                return (serverUrl, null);
+                return (null, "Approval timed out on phone.");
+            }
+            catch (OperationCanceledException)
+            {
+                return (null, "Connection cancelled.");
             }
             catch (Exception ex)
             {
                 Debug.WriteLine($"[MyFi] GATT read failed: {ex.Message}");
                 return (null, ex.Message);
             }
+        }
+
+        private static async Task SendConnectionRequestAsync(GattDeviceService service)
+        {
+            GattCharacteristicsResult reqChars = await service.GetCharacteristicsForUuidAsync(
+                ConnectionRequestCharUuid,
+                BluetoothCacheMode.Uncached);
+
+            if (reqChars.Status != GattCommunicationStatus.Success || reqChars.Characteristics.Count == 0)
+            {
+                return;
+            }
+
+            GattCharacteristic requestChar = reqChars.Characteristics[0];
+            DataWriter writer = new DataWriter();
+            writer.WriteBytes(Encoding.UTF8.GetBytes(Environment.MachineName));
+            await requestChar.WriteValueWithResultAsync(writer.DetachBuffer());
         }
     }
 }
