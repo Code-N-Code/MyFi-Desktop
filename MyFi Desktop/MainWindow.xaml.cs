@@ -1,38 +1,57 @@
-﻿using MyFi_Desktop.BluetoothConnectivity;
+﻿using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
+using MyFi_Desktop.BluetoothConnectivity;
 using MyFi_Desktop.Models;
 using MyFi_Desktop.Services;
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using Microsoft.Web.WebView2.Core;
 
 namespace MyFi_Desktop
 {
-    /// <summary>
-    /// Interaction logic for MainWindow.xaml
-    /// </summary>
     public partial class MainWindow : Window
     {
         private static readonly TimeSpan DeviceLostTimeout = TimeSpan.FromSeconds(8);
         private static readonly TimeSpan DismissCooldown = TimeSpan.FromSeconds(15);
 
+        private enum WorkspaceScreen
+        {
+            Home,
+            Chat,
+            Settings
+        }
+
         private readonly BluetoothConnectionService _bleService;
         private readonly ShareClientService _shareClient = new();
+        private readonly DesktopStorageService _storage = new();
         private readonly DispatcherTimer _deviceTimeoutTimer;
         private readonly SemaphoreSlim _autoDownloadLock = new(1, 1);
+        private readonly SemaphoreSlim _uploadLock = new(1, 1);
 
+        private readonly ObservableCollection<PairedPhoneViewItem> _pairedPhones = new();
+        private readonly ObservableCollection<ChatTimelineItem> _visibleChatItems = new();
+        private readonly List<ChatTimelineItem> _activePeerItems = new();
+
+        private DesktopSettings _settings;
+        private WorkspaceScreen _currentScreen = WorkspaceScreen.Home;
         private NearbyDeviceEventArgs? _lastDetectedDevice;
         private DateTimeOffset _dismissedUntil = DateTimeOffset.MinValue;
         private bool _isConnecting;
         private bool _isConnected;
+        private string? _connectedPeerName;
         private string? _connectedServerUrl;
+        private string? _chatPeerName;
+        private string _activeFilter = "All";
         private CancellationTokenSource? _connectCts;
         private CancellationTokenSource? _chatPollCts;
 
@@ -40,36 +59,170 @@ namespace MyFi_Desktop
         {
             InitializeComponent();
 
-            _deviceTimeoutTimer = new DispatcherTimer
-            {
-                Interval = DeviceLostTimeout
-            };
+            _settings = _storage.GetSettings();
+            PairedPhonesList.ItemsSource = _pairedPhones;
+            HomePairedDevicesList.ItemsSource = _pairedPhones;
+            ChatTimelineList.ItemsSource = _visibleChatItems;
+
+            _deviceTimeoutTimer = new DispatcherTimer { Interval = DeviceLostTimeout };
             _deviceTimeoutTimer.Tick += DeviceTimeoutTimer_Tick;
 
-            // Start scanning as soon as the desktop app opens
             _bleService = new BluetoothConnectionService();
             _bleService.DeviceDetected += OnBleDeviceDetected;
             _bleService.StartScanning();
 
-            // Initialize the 3D model viewer inside the popup
+            RefreshSettingsUi();
+            RefreshPairedPhonesList();
+            RefreshTodayAndStorageUi();
+            ShowScreen(WorkspaceScreen.Home);
             Initialize3DViewer();
         }
 
         private async void Initialize3DViewer()
         {
-            // Wait for the WebView2 browser core to initialize
-            await ModelWebView.EnsureCoreWebView2Async();
-            // Locate the 'Assets' folder in the application output directory
-            string assetsFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets");
-            // Map "https://app.assets/" to the local Assets folder (bypasses CORS restrictions)
-            ModelWebView.CoreWebView2.SetVirtualHostNameToFolderMapping(
-                "app.assets",
-                assetsFolder,
-                CoreWebView2HostResourceAccessKind.Allow
-            );
-            // Load the viewer page
-            ModelWebView.CoreWebView2.Navigate("https://app.assets/viewer.html");
+            try
+            {
+                await ModelWebView.EnsureCoreWebView2Async();
+                string assetsFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets");
+                ModelWebView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                    "app.assets",
+                    assetsFolder,
+                    CoreWebView2HostResourceAccessKind.Allow);
+                ModelWebView.CoreWebView2.Navigate("https://app.assets/viewer.html");
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[MyFi] WebView2 init failed: {ex.Message}");
+                ModelWebView.Visibility = Visibility.Collapsed;
+                ModelFallbackIcon.Visibility = Visibility.Visible;
+            }
         }
+
+        #region Navigation & Settings
+
+        private void NavHomeButton_Click(object sender, RoutedEventArgs e)
+        {
+            ShowScreen(WorkspaceScreen.Home);
+        }
+
+        private void HomeOpenActiveChat_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isConnected && !string.IsNullOrWhiteSpace(_connectedPeerName))
+            {
+                OpenChatForPeer(_connectedPeerName);
+            }
+        }
+
+        private void NavSettingsButton_Click(object sender, RoutedEventArgs e)
+        {
+            RefreshSettingsUi();
+            SettingsSavedNotice.Visibility = Visibility.Collapsed;
+            ShowScreen(WorkspaceScreen.Settings);
+        }
+
+        private void ShowScreen(WorkspaceScreen screen)
+        {
+            _currentScreen = screen;
+
+            HomeView.Visibility = screen == WorkspaceScreen.Home ? Visibility.Visible : Visibility.Collapsed;
+            ChatView.Visibility = screen == WorkspaceScreen.Chat ? Visibility.Visible : Visibility.Collapsed;
+            SettingsView.Visibility = screen == WorkspaceScreen.Settings ? Visibility.Visible : Visibility.Collapsed;
+
+            bool homeActive = screen == WorkspaceScreen.Home;
+            NavHomeButton.Background = new SolidColorBrush(homeActive ? Color.FromRgb(0xF3, 0xF4, 0xF6) : Colors.Transparent);
+            NavHomeIndicator.Visibility = homeActive ? Visibility.Visible : Visibility.Hidden;
+            NavHomeText.Foreground = new SolidColorBrush(homeActive ? Color.FromRgb(0x11, 0x18, 0x27) : Color.FromRgb(0x4B, 0x55, 0x63));
+            NavHomeText.FontWeight = homeActive ? FontWeights.SemiBold : FontWeights.Medium;
+
+            bool settingsActive = screen == WorkspaceScreen.Settings;
+            NavSettingsButton.Background = new SolidColorBrush(settingsActive ? Color.FromRgb(0xF3, 0xF4, 0xF6) : Colors.Transparent);
+            NavSettingsIndicator.Visibility = settingsActive ? Visibility.Visible : Visibility.Hidden;
+            NavSettingsText.Foreground = new SolidColorBrush(settingsActive ? Color.FromRgb(0x11, 0x18, 0x27) : Color.FromRgb(0x4B, 0x55, 0x63));
+            NavSettingsText.FontWeight = settingsActive ? FontWeights.SemiBold : FontWeights.Medium;
+
+            RefreshPairedPhonesList();
+            UpdateUiState();
+        }
+
+        private void RefreshSettingsUi()
+        {
+            SettingsDesktopNameBox.Text = _settings.DesktopName;
+            SettingsSaveFolderBox.Text = _settings.SaveFolder;
+            SettingsAutoDownloadCheck.IsChecked = _settings.AutoDownloadOfferedFiles;
+        }
+
+        private void BrowseSettingsFolderButton_Click(object sender, RoutedEventArgs e)
+        {
+            string? picked = PickFolderPath(_settings.SaveFolder);
+            if (!string.IsNullOrWhiteSpace(picked))
+            {
+                SettingsSaveFolderBox.Text = picked;
+            }
+        }
+
+        private void ChangeSaveFolderButton_Click(object sender, RoutedEventArgs e)
+        {
+            string? picked = PickFolderPath(_settings.SaveFolder);
+            if (string.IsNullOrWhiteSpace(picked))
+            {
+                return;
+            }
+
+            _settings.SaveFolder = picked;
+            _storage.SaveSettings(_settings);
+            RefreshSettingsUi();
+            RefreshTodayAndStorageUi();
+        }
+
+        private void SaveSettingsButton_Click(object sender, RoutedEventArgs e)
+        {
+            _settings.DesktopName = string.IsNullOrWhiteSpace(SettingsDesktopNameBox.Text)
+                ? Environment.MachineName
+                : SettingsDesktopNameBox.Text.Trim();
+            _settings.SaveFolder = string.IsNullOrWhiteSpace(SettingsSaveFolderBox.Text)
+                ? new DesktopSettings().SaveFolder
+                : SettingsSaveFolderBox.Text.Trim();
+            _settings.AutoDownloadOfferedFiles = SettingsAutoDownloadCheck.IsChecked == true;
+
+            _storage.SaveSettings(_settings);
+            RefreshTodayAndStorageUi();
+            SettingsSavedNotice.Visibility = Visibility.Visible;
+        }
+
+        private void ClearHistoryButton_Click(object sender, RoutedEventArgs e)
+        {
+            MessageBoxResult confirm = MessageBox.Show(
+                "Clear all saved desktop chat messages and transfer records?",
+                "Clear Chat History",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (confirm != MessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            _storage.ClearHistory();
+            _activePeerItems.Clear();
+            ApplyChatFilter();
+            RefreshTodayAndStorageUi();
+        }
+
+        private static string? PickFolderPath(string initialDir)
+        {
+            OpenFolderDialog dialog = new()
+            {
+                Title = "Select Folder",
+                InitialDirectory = Directory.Exists(initialDir)
+                    ? initialDir
+                    : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            };
+            return dialog.ShowDialog() == true ? dialog.FolderName : null;
+        }
+
+        #endregion
+
+        #region BLE Discovery & Connection
 
         private void OnBleDeviceDetected(object? sender, NearbyDeviceEventArgs e)
         {
@@ -129,7 +282,6 @@ namespace MyFi_Desktop
 
         private void ResetConnectButton()
         {
-            _isConnected = false;
             ConnectButton.IsEnabled = true;
             ConnectButton.Content = "Connect Device";
         }
@@ -177,126 +329,406 @@ namespace MyFi_Desktop
             SignalStrengthText.Text = "Sending connection request...";
 
             NearbyDeviceEventArgs target = _lastDetectedDevice;
-            Debug.WriteLine($"[MyFi] Connecting via GATT to {target.DeviceName} (0x{target.BluetoothAddress:X})");
-
             Progress<string> statusProgress = new(status => SignalStrengthText.Text = status);
             var (serverUrl, error) = await _bleService.ReadServerUrlAsync(
                 target.BluetoothAddress,
                 statusProgress,
-                _connectCts.Token);
+                _connectCts.Token,
+                _settings.DesktopName);
             _isConnecting = false;
 
             if (!string.IsNullOrWhiteSpace(serverUrl))
             {
-                _isConnected = true;
-                _connectedServerUrl = serverUrl;
-                ConnectButton.Content = "Connected";
-                SignalStrengthText.Text = $"Server URL: {serverUrl}";
-                MainStatusTitle.Text = $"Connected to {target.DeviceName}";
-                MainStatusSubtitle.Text = $"Server URL: {serverUrl}";
-                Debug.WriteLine($"[MyFi] Connected! Server URL: {serverUrl}");
-
                 NearbyDeviceOverlay.Visibility = Visibility.Collapsed;
-                IdleStatusPanel.Visibility = Visibility.Collapsed;
-                SharedFilesPanel.Visibility = Visibility.Visible;
-                ConnectedDeviceTitle.Text = target.DeviceName;
-
-                StartChatEventLoop(serverUrl);
-                await LoadSharedFilesAsync();
+                EstablishConnection(target.DeviceName, serverUrl);
                 return;
             }
 
-            string message = error ?? "Server URL is empty. Make sure ShareServer is running on the phone.";
-            SignalStrengthText.Text = message;
+            SignalStrengthText.Text = error ?? "Server URL is empty. Make sure MyFi is online on your phone.";
             ConnectButton.IsEnabled = true;
             ConnectButton.Content = "Retry Connect";
-            Debug.WriteLine($"[MyFi] Connection failed: {message}");
         }
 
-        private async Task LoadSharedFilesAsync()
+        private async void ManualConnectButton_Click(object sender, RoutedEventArgs e)
         {
-            if (string.IsNullOrWhiteSpace(_connectedServerUrl))
+            await TryManualConnectAsync();
+        }
+
+        private async void ManualUrlBox_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                await TryManualConnectAsync();
+            }
+        }
+
+        private void ManualUrlBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            ManualUrlPlaceholder.Visibility = string.IsNullOrEmpty(ManualUrlBox.Text)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
+        private async Task TryManualConnectAsync()
+        {
+            string raw = ManualUrlBox.Text.Trim();
+            if (string.IsNullOrWhiteSpace(raw))
             {
                 return;
             }
 
-            RefreshFilesButton.IsEnabled = false;
-            ConnectedDeviceSubtitle.Text = $"Fetching files from {_connectedServerUrl}...";
+            if (!raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                && !raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                raw = "http://" + raw;
+            }
+
+            if (!Uri.TryCreate(raw, UriKind.Absolute, out Uri? uri))
+            {
+                MainStatusSubtitle.Text = "Enter a valid URL like http://192.168.1.42:8080";
+                return;
+            }
+
+            string normalizedUrl = uri.GetLeftPart(UriPartial.Authority);
+            ManualConnectButton.IsEnabled = false;
+            ManualConnectButton.Content = "Connecting...";
 
             try
             {
-                List<SharedFileItem> files = await _shareClient.GetFilesAsync(_connectedServerUrl);
-                SharedFilesList.ItemsSource = files;
-                EmptyFilesText.Visibility = files.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-                ConnectedDeviceSubtitle.Text = $"{files.Count} file(s) · {_connectedServerUrl}";
+                bool ok = await _shareClient.ProbeServerAsync(normalizedUrl);
+                if (!ok)
+                {
+                    MainStatusSubtitle.Text = $"Could not reach MyFi at {normalizedUrl}.";
+                    return;
+                }
+
+                string peerName = $"Phone ({uri.Host})";
+                EstablishConnection(peerName, normalizedUrl);
+                ManualUrlBox.Text = string.Empty;
             }
             catch (Exception ex)
             {
-                SharedFilesList.ItemsSource = null;
-                EmptyFilesText.Visibility = Visibility.Visible;
-                ConnectedDeviceSubtitle.Text = $"Failed to load files: {ex.Message}";
-                Debug.WriteLine($"[MyFi] Failed to fetch /api/files: {ex.Message}");
+                MainStatusSubtitle.Text = $"Connection failed: {ex.Message}";
             }
             finally
             {
-                RefreshFilesButton.IsEnabled = true;
+                ManualConnectButton.IsEnabled = true;
+                ManualConnectButton.Content = "Connect";
             }
         }
 
-        private async void RefreshFilesButton_Click(object sender, RoutedEventArgs e)
+        private async void ReconnectButton_Click(object sender, RoutedEventArgs e)
         {
-            await LoadSharedFilesAsync();
-        }
-
-        private async void DownloadFileButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (string.IsNullOrWhiteSpace(_connectedServerUrl) ||
-                sender is not Button button ||
-                button.Tag is not SharedFileItem file)
+            if (string.IsNullOrWhiteSpace(_chatPeerName))
             {
                 return;
             }
 
-            string downloadsFolder = GetDownloadsFolder();
-
-            button.IsEnabled = false;
-            button.Content = "Downloading...";
-            DownloadProgressBar.Value = 0;
-            DownloadProgressBar.Visibility = Visibility.Visible;
-            DownloadStatusText.Text = $"Downloading {file.Name}...";
-
-            Progress<double> progress = new(percent =>
+            PairedDeviceRecord? device = _storage.GetPairedDevices()
+                .FirstOrDefault(d => string.Equals(d.Name, _chatPeerName, StringComparison.OrdinalIgnoreCase));
+            if (device == null || string.IsNullOrWhiteSpace(device.LastServerUrl))
             {
-                DownloadProgressBar.Value = percent;
-            });
+                return;
+            }
 
+            ReconnectButton.IsEnabled = false;
+            ReconnectButton.Content = "Connecting...";
             try
             {
-                string savedPath = await _shareClient.DownloadFileAsync(
-                    _connectedServerUrl,
-                    file,
-                    downloadsFolder,
-                    progress);
-
-                DownloadStatusText.Text = $"Saved: {savedPath}";
-                button.Content = "Downloaded";
+                bool ok = await _shareClient.ProbeServerAsync(device.LastServerUrl);
+                if (ok)
+                {
+                    EstablishConnection(device.Name, device.LastServerUrl);
+                }
+                else
+                {
+                    ActiveDeviceSubtitle.Text = $"Offline · Could not reach {device.LastServerUrl}";
+                }
             }
-            catch (Exception ex)
+            catch
             {
-                DownloadStatusText.Text = $"Download failed for {file.Name}: {ex.Message}";
-                button.Content = "Retry";
-                Debug.WriteLine($"[MyFi] Download failed: {ex.Message}");
+                ActiveDeviceSubtitle.Text = $"Offline · Could not reach {device.LastServerUrl}";
             }
             finally
             {
-                button.IsEnabled = true;
-                DownloadProgressBar.Visibility = Visibility.Collapsed;
+                ReconnectButton.IsEnabled = true;
+                ReconnectButton.Content = "Reconnect";
             }
+        }
+
+        private void EstablishConnection(string deviceName, string serverUrl)
+        {
+            _isConnected = true;
+            _connectedPeerName = deviceName;
+            _connectedServerUrl = serverUrl.TrimEnd('/');
+
+            _storage.UpsertPairedDevice(deviceName, _connectedServerUrl);
+            OpenChatForPeer(deviceName);
+            StartChatEventLoop(_connectedServerUrl);
         }
 
         private void DisconnectButton_Click(object sender, RoutedEventArgs e)
         {
             DisconnectCurrentDevice();
+        }
+
+        private void DisconnectCurrentDevice()
+        {
+            _chatPollCts?.Cancel();
+            _chatPollCts?.Dispose();
+            _chatPollCts = null;
+            _isConnected = false;
+            _connectedPeerName = null;
+            _connectedServerUrl = null;
+
+            BrowsePhoneOverlay.Visibility = Visibility.Collapsed;
+            ResetConnectButton();
+            RefreshPairedPhonesList();
+            UpdateUiState();
+        }
+
+        private void ScanToggleButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_bleService.IsScanning)
+            {
+                _bleService.StopScanning();
+                _deviceTimeoutTimer.Stop();
+                _isConnecting = false;
+                _lastDetectedDevice = null;
+                NearbyDeviceOverlay.Visibility = Visibility.Collapsed;
+                ReopenPopupButton.Visibility = Visibility.Collapsed;
+
+                ScanToggleButton.Background = new SolidColorBrush(Color.FromRgb(0xF3, 0xF4, 0xF6));
+                ScanToggleButton.Foreground = new SolidColorBrush(Color.FromRgb(0x6B, 0x72, 0x80));
+                ScanStatusText.Text = "Paused";
+                ScanSubStatusText.Text = "Click power to scan";
+                MainStatusTitle.Text = "Scanner paused";
+                MainStatusSubtitle.Text = "Click the power button on the bottom-left to scan for nearby phones, or connect by URL below.";
+            }
+            else
+            {
+                _dismissedUntil = DateTimeOffset.MinValue;
+                _bleService.StartScanning();
+
+                ScanToggleButton.Background = new SolidColorBrush(Color.FromRgb(0xDC, 0xFC, 0xE7));
+                ScanToggleButton.Foreground = new SolidColorBrush(Color.FromRgb(0x15, 0x80, 0x3D));
+                ScanStatusText.Text = "Scanning";
+                ScanSubStatusText.Text = "BLE discovery on";
+                MainStatusTitle.Text = "Scanning for nearby devices...";
+                MainStatusSubtitle.Text = "Keep MyFi open on your Android phone for automatic pairing.";
+            }
+            UpdateUiState();
+        }
+
+        #endregion
+
+        #region Paired Phones, Chat Feed & Live Events
+
+        private void PairedPhoneButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || button.Tag is not PairedPhoneViewItem item)
+            {
+                return;
+            }
+
+            OpenChatForPeer(item.Name);
+        }
+
+        private void OpenChatForPeer(string peerName)
+        {
+            _chatPeerName = peerName;
+            LoadPeerTimeline(peerName);
+            ShowScreen(WorkspaceScreen.Chat);
+        }
+
+        private void RefreshPairedPhonesList()
+        {
+            List<PairedDeviceRecord> stored = _storage.GetPairedDevices();
+            _pairedPhones.Clear();
+            foreach (PairedDeviceRecord device in stored)
+            {
+                bool connected = _isConnected
+                    && string.Equals(device.Name, _connectedPeerName, StringComparison.OrdinalIgnoreCase);
+                bool selected = _currentScreen == WorkspaceScreen.Chat
+                    && string.Equals(device.Name, _chatPeerName, StringComparison.OrdinalIgnoreCase);
+                _pairedPhones.Add(new PairedPhoneViewItem
+                {
+                    Name = device.Name,
+                    LastServerUrl = device.LastServerUrl,
+                    IsConnected = connected,
+                    IsSelected = selected
+                });
+            }
+
+            bool empty = _pairedPhones.Count == 0;
+            NoPairedPhonesText.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+            HomeNoDevicesText.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void LoadPeerTimeline(string peerName)
+        {
+            _activePeerItems.Clear();
+            foreach (ChatTimelineRecord record in _storage.GetRecordsForPeer(peerName))
+            {
+                bool outgoing = string.Equals(record.Direction, "Sent", StringComparison.OrdinalIgnoreCase);
+                bool isText = string.Equals(record.Kind, "Text", StringComparison.OrdinalIgnoreCase);
+                _activePeerItems.Add(new ChatTimelineItem
+                {
+                    Id = record.Id,
+                    PeerName = record.PeerName,
+                    IsOutgoing = outgoing,
+                    IsText = isText,
+                    Title = record.Title,
+                    SizeBytes = record.SizeBytes,
+                    LocalPath = record.LocalPath,
+                    StatusText = record.StatusText,
+                    TimestampUtc = record.TimestampUtc,
+                    DateSection = ChatTimelineItem.FormatSection(record.TimestampUtc),
+                    IsInProgress = false,
+                    Progress = 100
+                });
+            }
+
+            ApplyChatFilter();
+            ScrollChatToBottom();
+        }
+
+        private void SearchChatBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            SearchPlaceholderText.Visibility = string.IsNullOrEmpty(SearchChatBox.Text)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            ApplyChatFilter();
+        }
+
+        private void FilterChip_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || button.Tag is not string filter)
+            {
+                return;
+            }
+
+            _activeFilter = filter;
+            UpdateFilterPillStyles();
+            ApplyChatFilter();
+        }
+
+        private void UpdateFilterPillStyles()
+        {
+            SetFilterButtonStyle(FilterAllButton, _activeFilter == "All");
+            SetFilterButtonStyle(FilterFilesButton, _activeFilter == "Files");
+            SetFilterButtonStyle(FilterTextButton, _activeFilter == "Text");
+        }
+
+        private static void SetFilterButtonStyle(Button button, bool active)
+        {
+            button.Background = new SolidColorBrush(active ? Colors.White : Colors.Transparent);
+            button.Foreground = new SolidColorBrush(active
+                ? Color.FromRgb(0x11, 0x18, 0x27)
+                : Color.FromRgb(0x6B, 0x72, 0x80));
+            button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Medium;
+        }
+
+        private void ApplyChatFilter()
+        {
+            string query = SearchChatBox.Text?.Trim() ?? string.Empty;
+            _visibleChatItems.Clear();
+
+            string? lastSection = null;
+            foreach (ChatTimelineItem item in _activePeerItems)
+            {
+                if (_activeFilter == "Files" && !item.IsFile) continue;
+                if (_activeFilter == "Text" && !item.IsText) continue;
+                if (!string.IsNullOrEmpty(query)
+                    && !item.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                item.ShowDateHeader = !string.Equals(item.DateSection, lastSection, StringComparison.Ordinal);
+                lastSection = item.DateSection;
+                _visibleChatItems.Add(item);
+            }
+
+            bool showTimeline = _currentScreen == WorkspaceScreen.Chat && !string.IsNullOrWhiteSpace(_chatPeerName);
+            EmptyChatHintText.Visibility = showTimeline && _visibleChatItems.Count == 0
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
+        private void UpdateUiState()
+        {
+            HomeScanDot.Fill = new SolidColorBrush(_bleService.IsScanning
+                ? Color.FromRgb(0x22, 0xC5, 0x5E)
+                : Color.FromRgb(0x9C, 0xA3, 0xAF));
+            HomeScanBadgeText.Text = _bleService.IsScanning ? "BLE Scanning Active" : "Scanner Paused";
+
+            if (_isConnected && !string.IsNullOrWhiteSpace(_connectedPeerName))
+            {
+                HomeConnectedBanner.Visibility = Visibility.Visible;
+                HomeConnectedTitle.Text = $"Connected to {_connectedPeerName}";
+                HomeConnectedSubtitle.Text = $"{(_connectedServerUrl ?? "").Replace("http://", "")} · Wi-Fi";
+            }
+            else
+            {
+                HomeConnectedBanner.Visibility = Visibility.Collapsed;
+            }
+
+            bool viewingConnectedPeer = _isConnected
+                && !string.IsNullOrWhiteSpace(_chatPeerName)
+                && string.Equals(_chatPeerName, _connectedPeerName, StringComparison.OrdinalIgnoreCase);
+
+            ChatComposerBar.Visibility = viewingConnectedPeer ? Visibility.Visible : Visibility.Collapsed;
+            ChatOfflineBanner.Visibility = viewingConnectedPeer ? Visibility.Collapsed : Visibility.Visible;
+            DropZoneCard.IsEnabled = viewingConnectedPeer;
+            DropZoneCard.Opacity = viewingConnectedPeer ? 1.0 : 0.55;
+
+            if (viewingConnectedPeer && !string.IsNullOrWhiteSpace(_chatPeerName))
+            {
+                ActiveDeviceTitle.Text = _chatPeerName;
+                ActiveDeviceDot.Fill = new SolidColorBrush(Color.FromRgb(0x22, 0xC5, 0x5E));
+                ActiveDeviceSubtitle.Text = "Connected · Wi-Fi";
+                BrowsePhoneButton.Visibility = Visibility.Visible;
+                ReconnectButton.Visibility = Visibility.Collapsed;
+                DisconnectButton.Visibility = Visibility.Visible;
+
+                UtilityConnectionStateText.Text = $"Connected to {_chatPeerName}";
+                UtilityIpText.Text = (_connectedServerUrl ?? "").Replace("http://", "");
+            }
+            else if (!string.IsNullOrWhiteSpace(_chatPeerName))
+            {
+                PairedDeviceRecord? paired = _storage.GetPairedDevices()
+                    .FirstOrDefault(d => string.Equals(d.Name, _chatPeerName, StringComparison.OrdinalIgnoreCase));
+                bool hasSavedUrl = paired != null && !string.IsNullOrWhiteSpace(paired.LastServerUrl);
+
+                ActiveDeviceTitle.Text = _chatPeerName;
+                ActiveDeviceDot.Fill = new SolidColorBrush(Color.FromRgb(0x9C, 0xA3, 0xAF));
+                ActiveDeviceSubtitle.Text = "Offline · Saved History";
+                BrowsePhoneButton.Visibility = Visibility.Collapsed;
+                ReconnectButton.Visibility = !_isConnected && hasSavedUrl ? Visibility.Visible : Visibility.Collapsed;
+                DisconnectButton.Visibility = Visibility.Collapsed;
+
+                UtilityConnectionStateText.Text = $"{_chatPeerName} (Offline)";
+                UtilityIpText.Text = "Not connected";
+            }
+        }
+
+        private void RefreshTodayAndStorageUi()
+        {
+            var (count, totalBytes) = _storage.GetTodayFileStats();
+            string formattedStats = $"{count} files · {DesktopStorageService.FormatSize(totalBytes)}";
+            TodayStatsText.Text = formattedStats;
+            HomeTodayStatsText.Text = formattedStats;
+
+            string folder = _settings.SaveFolder;
+            string downloadsPrefix = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                "Downloads");
+            string displayPath = folder.StartsWith(downloadsPrefix, StringComparison.OrdinalIgnoreCase)
+                ? folder.Substring(Path.GetDirectoryName(downloadsPrefix)!.Length).TrimStart(Path.DirectorySeparatorChar)
+                : folder;
+            UtilitySavePathText.Text = displayPath;
+            HomeSavePathText.Text = displayPath;
         }
 
         private void StartChatEventLoop(string serverUrl)
@@ -310,39 +742,46 @@ namespace MyFi_Desktop
             {
                 await _shareClient.WatchChatEventsAsync(
                     serverUrl,
-                    chatEvent =>
-                    {
-                        Dispatcher.BeginInvoke(() => OnChatEventReceived(chatEvent));
-                    },
+                    chatEvent => Dispatcher.BeginInvoke(() => OnChatEventReceived(chatEvent)),
                     ex => Debug.WriteLine($"[MyFi] Chat event poll error: {ex.Message}"),
                     token);
             }, token);
         }
 
-        private static string GetDownloadsFolder() => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            "Downloads",
-            "MyFi");
-
         private void OnChatEventReceived(ChatEventItem chatEvent)
         {
-            Debug.WriteLine($"[MyFi] Live event #{chatEvent.Seq} {chatEvent.Type} from {chatEvent.Sender}: {chatEvent.Text}");
-            if (string.Equals(chatEvent.Type, "TEXT", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(chatEvent.Sender, "DESKTOP", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(chatEvent.Sender, "DESKTOP", StringComparison.OrdinalIgnoreCase))
             {
-                DownloadStatusText.Text = $"Phone: {chatEvent.Text}";
+                return;
+            }
+
+            string peer = _connectedPeerName ?? "Phone";
+            if (string.Equals(chatEvent.Type, "TEXT", StringComparison.OrdinalIgnoreCase))
+            {
+                DateTimeOffset now = DateTimeOffset.UtcNow;
+                ChatTimelineItem item = new()
+                {
+                    PeerName = peer,
+                    IsOutgoing = false,
+                    IsText = true,
+                    Title = chatEvent.Text,
+                    StatusText = now.ToLocalTime().ToString("h:mm tt"),
+                    TimestampUtc = now,
+                    DateSection = ChatTimelineItem.FormatSection(now)
+                };
+                AppendAndPersistItem(item, "Received", "Text");
                 return;
             }
 
             if (string.Equals(chatEvent.Type, "FILE_OFFER", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(chatEvent.Sender, "DESKTOP", StringComparison.OrdinalIgnoreCase)
-                && !string.IsNullOrWhiteSpace(chatEvent.DownloadPath))
+                && !string.IsNullOrWhiteSpace(chatEvent.DownloadPath)
+                && _settings.AutoDownloadOfferedFiles)
             {
-                _ = AutoDownloadOfferedFileAsync(chatEvent);
+                _ = AutoDownloadOfferedFileAsync(peer, chatEvent);
             }
         }
 
-        private async Task AutoDownloadOfferedFileAsync(ChatEventItem chatEvent)
+        private async Task AutoDownloadOfferedFileAsync(string peer, ChatEventItem chatEvent)
         {
             string? serverUrl = _connectedServerUrl;
             CancellationToken token = _chatPollCts?.Token ?? CancellationToken.None;
@@ -351,12 +790,37 @@ namespace MyFi_Desktop
                 return;
             }
 
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            string formattedSize = DesktopStorageService.FormatSize(chatEvent.SizeBytes);
+            ChatTimelineItem card = new()
+            {
+                PeerName = peer,
+                IsOutgoing = false,
+                IsText = false,
+                Title = chatEvent.FileName,
+                SizeBytes = chatEvent.SizeBytes,
+                StatusText = $"{formattedSize} · Queued",
+                TimestampUtc = now,
+                DateSection = ChatTimelineItem.FormatSection(now),
+                IsInProgress = true,
+                Progress = 0
+            };
+
+            if (string.Equals(_chatPeerName, peer, StringComparison.OrdinalIgnoreCase))
+            {
+                _activePeerItems.Add(card);
+                ApplyChatFilter();
+                ScrollChatToBottom();
+            }
+
             try
             {
                 await _autoDownloadLock.WaitAsync(token);
             }
             catch (OperationCanceledException)
             {
+                card.IsInProgress = false;
+                card.StatusText = $"{formattedSize} · Cancelled";
                 return;
             }
 
@@ -364,92 +828,509 @@ namespace MyFi_Desktop
             {
                 if (!_isConnected || !string.Equals(_connectedServerUrl, serverUrl, StringComparison.Ordinal))
                 {
+                    card.IsInProgress = false;
+                    card.StatusText = $"{formattedSize} · Disconnected";
                     return;
                 }
 
-                DownloadProgressBar.Value = 0;
-                DownloadProgressBar.Visibility = Visibility.Visible;
-                DownloadStatusText.Text = $"Receiving {chatEvent.FileName}...";
+                card.StatusText = $"{formattedSize} · Downloading...";
+                Progress<TransferProgressInfo> progress = new(info =>
+                {
+                    card.Progress = (int)Math.Round(info.Percentage);
+                    card.StatusText = string.IsNullOrEmpty(info.SpeedText)
+                        ? $"{formattedSize} · {card.Progress}%"
+                        : $"{formattedSize} · {card.Progress}% · {info.SpeedText}";
+                });
 
-                Progress<double> progress = new(percent => DownloadProgressBar.Value = percent);
                 string savedPath = await _shareClient.DownloadFromPathAsync(
                     serverUrl,
                     chatEvent.DownloadPath,
                     chatEvent.FileName,
                     chatEvent.SizeBytes,
-                    GetDownloadsFolder(),
+                    _settings.SaveFolder,
                     progress,
                     token);
 
-                DownloadStatusText.Text = $"Received: {savedPath}";
+                card.IsInProgress = false;
+                card.Progress = 100;
+                card.LocalPath = savedPath;
+                card.StatusText = $"{formattedSize} · Saved · {card.TimeLabel}";
+                PersistRecord(card, "Received", "File");
+                RefreshTodayAndStorageUi();
             }
             catch (OperationCanceledException)
             {
+                card.IsInProgress = false;
+                card.StatusText = $"{formattedSize} · Cancelled";
             }
             catch (Exception ex)
             {
-                DownloadStatusText.Text = $"Receive failed for {chatEvent.FileName}: {ex.Message}";
+                card.IsInProgress = false;
+                card.StatusText = $"{formattedSize} · Failed: {ex.Message}";
                 Debug.WriteLine($"[MyFi] Auto-download failed: {ex.Message}");
             }
             finally
             {
-                DownloadProgressBar.Visibility = Visibility.Collapsed;
                 _autoDownloadLock.Release();
             }
         }
 
-        private void DisconnectCurrentDevice()
+        private void AppendAndPersistItem(ChatTimelineItem item, string direction, string kind)
         {
-            _chatPollCts?.Cancel();
-            _chatPollCts?.Dispose();
-            _chatPollCts = null;
-            _isConnected = false;
-            _connectedServerUrl = null;
-            SharedFilesList.ItemsSource = null;
-            EmptyFilesText.Visibility = Visibility.Collapsed;
-            SharedFilesPanel.Visibility = Visibility.Collapsed;
-            IdleStatusPanel.Visibility = Visibility.Visible;
-            DownloadProgressBar.Visibility = Visibility.Collapsed;
-            DownloadStatusText.Text = "Files save to Downloads\\MyFi";
-            ResetConnectButton();
-
-            if (_bleService.IsScanning)
+            if (string.Equals(_chatPeerName, item.PeerName, StringComparison.OrdinalIgnoreCase))
             {
-                MainStatusTitle.Text = "Scanning for nearby devices...";
-                MainStatusSubtitle.Text = "Keep your Android phone with MyFi nearby. A connection popup will appear automatically.";
+                _activePeerItems.Add(item);
+                ApplyChatFilter();
+                ScrollChatToBottom();
+            }
+            PersistRecord(item, direction, kind);
+            if (kind == "File")
+            {
+                RefreshTodayAndStorageUi();
             }
         }
 
-        private void ScanToggleButton_Click(object sender, RoutedEventArgs e)
+        private void PersistRecord(ChatTimelineItem item, string direction, string kind)
         {
-            if (_bleService.IsScanning)
+            _storage.AddOrUpdateRecord(new ChatTimelineRecord
             {
-                _bleService.StopScanning();
-                _deviceTimeoutTimer.Stop();
-                _isConnecting = false;
-                _lastDetectedDevice = null;
-                NearbyDeviceOverlay.Visibility = Visibility.Collapsed;
-                ReopenPopupButton.Visibility = Visibility.Collapsed;
-                DisconnectCurrentDevice();
+                Id = item.Id,
+                PeerName = item.PeerName,
+                Direction = direction,
+                Kind = kind,
+                Title = item.Title,
+                SizeBytes = item.SizeBytes,
+                LocalPath = item.LocalPath,
+                StatusText = item.StatusText,
+                TimestampUtc = item.TimestampUtc
+            });
+        }
 
-                ScanStatusText.Text = "Paused";
-                ScanStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0x9C, 0xA3, 0xAF));
-                ScanToggleButton.Background = new SolidColorBrush(Color.FromRgb(0x9C, 0xA3, 0xAF));
-                MainStatusTitle.Text = "Scanner paused";
-                MainStatusSubtitle.Text = "Click the power button on the bottom-left to resume scanning for nearby devices.";
+        private void ScrollChatToBottom()
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            {
+                ChatScrollViewer.ScrollToEnd();
+            });
+        }
+
+        #endregion
+
+        #region Outgoing Chat Messages, File Pickers & Drag-Drop
+
+        private void ChatInputBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            ChatInputPlaceholder.Visibility = string.IsNullOrEmpty(ChatInputBox.Text)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
+        private async void ChatInputBox_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                await SendCurrentTextAsync();
+            }
+        }
+
+        private async void SendTextButton_Click(object sender, RoutedEventArgs e)
+        {
+            await SendCurrentTextAsync();
+        }
+
+        private async Task SendCurrentTextAsync()
+        {
+            if (!_isConnected || string.IsNullOrWhiteSpace(_connectedServerUrl) || string.IsNullOrWhiteSpace(_connectedPeerName))
+            {
+                return;
+            }
+
+            string text = ChatInputBox.Text.Trim();
+            if (string.IsNullOrEmpty(text))
+            {
+                return;
+            }
+
+            ChatInputBox.Text = string.Empty;
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            ChatTimelineItem bubble = new()
+            {
+                PeerName = _connectedPeerName,
+                IsOutgoing = true,
+                IsText = true,
+                Title = text,
+                StatusText = $"{now.ToLocalTime():h:mm tt} · Sending...",
+                TimestampUtc = now,
+                DateSection = ChatTimelineItem.FormatSection(now)
+            };
+
+            if (string.Equals(_chatPeerName, _connectedPeerName, StringComparison.OrdinalIgnoreCase))
+            {
+                _activePeerItems.Add(bubble);
+                ApplyChatFilter();
+                ScrollChatToBottom();
+            }
+
+            try
+            {
+                await _shareClient.SendChatMessageAsync(
+                    _connectedServerUrl,
+                    text,
+                    _settings.DesktopName,
+                    _settings.DesktopName);
+                bubble.StatusText = $"{now.ToLocalTime():h:mm tt} · Sent ✓✓";
+                PersistRecord(bubble, "Sent", "Text");
+            }
+            catch (Exception ex)
+            {
+                bubble.StatusText = $"Failed: {ex.Message}";
+            }
+        }
+
+        private void PickFilesButton_Click(object sender, RoutedEventArgs e)
+        {
+            OpenAndSendFiles();
+        }
+
+        private void DropZoneCard_Click(object sender, MouseButtonEventArgs e)
+        {
+            if (_isConnected)
+            {
+                OpenAndSendFiles();
+            }
+        }
+
+        private void OpenAndSendFiles()
+        {
+            if (!_isConnected)
+            {
+                return;
+            }
+
+            OpenFileDialog dialog = new()
+            {
+                Title = "Select Files to Send",
+                Multiselect = true
+            };
+            if (dialog.ShowDialog() == true && dialog.FileNames.Length > 0)
+            {
+                _ = SendLocalPathsAsync(dialog.FileNames);
+            }
+        }
+
+        private void PickFolderButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_isConnected)
+            {
+                return;
+            }
+
+            string? folder = PickFolderPath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+            if (!string.IsNullOrWhiteSpace(folder))
+            {
+                _ = SendLocalPathsAsync(new[] { folder });
+            }
+        }
+
+        private void DropTarget_DragOver(object sender, DragEventArgs e)
+        {
+            if (_isConnected && e.Data.GetDataPresent(DataFormats.FileDrop))
+            {
+                e.Effects = DragDropEffects.Copy;
             }
             else
             {
-                _dismissedUntil = DateTimeOffset.MinValue;
-                _bleService.StartScanning();
+                e.Effects = DragDropEffects.None;
+            }
+            e.Handled = true;
+        }
 
-                ScanStatusText.Text = "Scanning";
-                ScanStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0x4C, 0xAF, 0x50));
-                ScanToggleButton.Background = new SolidColorBrush(Color.FromRgb(0x4C, 0xAF, 0x50));
-                MainStatusTitle.Text = "Scanning for nearby devices...";
-                MainStatusSubtitle.Text = "Keep your Android phone with MyFi nearby. A connection popup will appear automatically.";
+        private void DropTarget_Drop(object sender, DragEventArgs e)
+        {
+            if (!_isConnected || !e.Data.GetDataPresent(DataFormats.FileDrop))
+            {
+                return;
+            }
+
+            if (e.Data.GetData(DataFormats.FileDrop) is string[] droppedPaths && droppedPaths.Length > 0)
+            {
+                _ = SendLocalPathsAsync(droppedPaths);
             }
         }
+
+        private async Task SendLocalPathsAsync(IEnumerable<string> paths)
+        {
+            if (!_isConnected || string.IsNullOrWhiteSpace(_connectedServerUrl) || string.IsNullOrWhiteSpace(_connectedPeerName))
+            {
+                return;
+            }
+
+            List<string> filePaths = ExpandToFileList(paths);
+            if (filePaths.Count == 0)
+            {
+                return;
+            }
+
+            string serverUrl = _connectedServerUrl;
+            string peerName = _connectedPeerName;
+            CancellationToken token = _chatPollCts?.Token ?? CancellationToken.None;
+
+            foreach (string path in filePaths)
+            {
+                FileInfo info = new(path);
+                long sizeBytes = info.Exists ? info.Length : 0L;
+                string formattedSize = DesktopStorageService.FormatSize(sizeBytes);
+                DateTimeOffset now = DateTimeOffset.UtcNow;
+
+                ChatTimelineItem card = new()
+                {
+                    PeerName = peerName,
+                    IsOutgoing = true,
+                    IsText = false,
+                    Title = info.Name,
+                    SizeBytes = sizeBytes,
+                    LocalPath = path,
+                    StatusText = $"{formattedSize} · Queued",
+                    TimestampUtc = now,
+                    DateSection = ChatTimelineItem.FormatSection(now),
+                    IsInProgress = true,
+                    Progress = 0
+                };
+
+                _activePeerItems.Add(card);
+                ApplyChatFilter();
+                ScrollChatToBottom();
+
+                _ = UploadQueuedFileAsync(serverUrl, path, card, formattedSize, token);
+            }
+        }
+
+        private async Task UploadQueuedFileAsync(
+            string serverUrl,
+            string localPath,
+            ChatTimelineItem card,
+            string formattedSize,
+            CancellationToken token)
+        {
+            try
+            {
+                await _uploadLock.WaitAsync(token);
+            }
+            catch (OperationCanceledException)
+            {
+                card.IsInProgress = false;
+                card.StatusText = $"{formattedSize} · Cancelled";
+                return;
+            }
+
+            try
+            {
+                if (!_isConnected || !string.Equals(_connectedServerUrl, serverUrl, StringComparison.Ordinal))
+                {
+                    card.IsInProgress = false;
+                    card.StatusText = $"{formattedSize} · Disconnected";
+                    return;
+                }
+
+                card.StatusText = $"{formattedSize} · Sending...";
+                Progress<TransferProgressInfo> progress = new(info =>
+                {
+                    card.Progress = (int)Math.Round(info.Percentage);
+                    card.StatusText = string.IsNullOrEmpty(info.SpeedText)
+                        ? $"{formattedSize} · {card.Progress}%"
+                        : $"{formattedSize} · {card.Progress}% · {info.SpeedText}";
+                });
+
+                await _shareClient.UploadFileAsync(serverUrl, localPath, progress, token);
+
+                card.IsInProgress = false;
+                card.Progress = 100;
+                card.StatusText = $"{formattedSize} · Sent ✓✓ · {card.TimeLabel}";
+                PersistRecord(card, "Sent", "File");
+                RefreshTodayAndStorageUi();
+            }
+            catch (OperationCanceledException)
+            {
+                card.IsInProgress = false;
+                card.StatusText = $"{formattedSize} · Cancelled";
+            }
+            catch (Exception ex)
+            {
+                card.IsInProgress = false;
+                card.StatusText = $"{formattedSize} · Failed: {ex.Message}";
+                Debug.WriteLine($"[MyFi] Upload failed: {ex.Message}");
+            }
+            finally
+            {
+                _uploadLock.Release();
+            }
+        }
+
+        private static List<string> ExpandToFileList(IEnumerable<string> paths)
+        {
+            List<string> results = new();
+            foreach (string path in paths)
+            {
+                if (File.Exists(path))
+                {
+                    results.Add(path);
+                }
+                else if (Directory.Exists(path))
+                {
+                    try
+                    {
+                        results.AddRange(Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories));
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+            return results;
+        }
+
+        private void OpenChatFileButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || button.Tag is not ChatTimelineItem item || !item.CanOpenLocal)
+            {
+                return;
+            }
+
+            try
+            {
+                Process.Start(new ProcessStartInfo(item.LocalPath) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Could not open file: {ex.Message}", "MyFi", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void ShowInFolderButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || button.Tag is not ChatTimelineItem item || !item.CanOpenLocal)
+            {
+                return;
+            }
+
+            try
+            {
+                Process.Start("explorer.exe", $"/select,\"{item.LocalPath}\"");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Could not open folder: {ex.Message}", "MyFi", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void CopyChatTextButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button && button.Tag is ChatTimelineItem item)
+            {
+                Clipboard.SetText(item.Title);
+                button.Content = "Copied";
+            }
+        }
+
+        #endregion
+
+        #region Browse Phone Shared Folder Modal
+
+        private async void BrowsePhoneButton_Click(object sender, RoutedEventArgs e)
+        {
+            BrowsePhoneOverlay.Visibility = Visibility.Visible;
+            await LoadSharedFilesAsync();
+        }
+
+        private void CloseBrowsePhoneButton_Click(object sender, RoutedEventArgs e)
+        {
+            BrowsePhoneOverlay.Visibility = Visibility.Collapsed;
+        }
+
+        private async void RefreshFilesButton_Click(object sender, RoutedEventArgs e)
+        {
+            await LoadSharedFilesAsync();
+        }
+
+        private async Task LoadSharedFilesAsync()
+        {
+            if (string.IsNullOrWhiteSpace(_connectedServerUrl))
+            {
+                return;
+            }
+
+            RefreshFilesButton.IsEnabled = false;
+            BrowseFilesSubtitle.Text = $"Fetching files from {_connectedServerUrl}...";
+
+            try
+            {
+                List<SharedFileItem> files = await _shareClient.GetFilesAsync(_connectedServerUrl);
+                SharedFilesList.ItemsSource = files;
+                EmptyFilesText.Visibility = files.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                BrowseFilesSubtitle.Text = $"{files.Count} file(s) · {_connectedServerUrl}";
+            }
+            catch (Exception ex)
+            {
+                SharedFilesList.ItemsSource = null;
+                EmptyFilesText.Visibility = Visibility.Visible;
+                BrowseFilesSubtitle.Text = $"Failed to load files: {ex.Message}";
+            }
+            finally
+            {
+                RefreshFilesButton.IsEnabled = true;
+            }
+        }
+
+        private async void DownloadFileButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(_connectedServerUrl)
+                || string.IsNullOrWhiteSpace(_connectedPeerName)
+                || sender is not Button button
+                || button.Tag is not SharedFileItem file)
+            {
+                return;
+            }
+
+            button.IsEnabled = false;
+            button.Content = "Downloading...";
+
+            try
+            {
+                string savedPath = await _shareClient.DownloadFileAsync(
+                    _connectedServerUrl,
+                    file,
+                    _settings.SaveFolder);
+
+                DateTimeOffset now = DateTimeOffset.UtcNow;
+                string formattedSize = DesktopStorageService.FormatSize(file.SizeBytes);
+                ChatTimelineItem card = new()
+                {
+                    PeerName = _connectedPeerName,
+                    IsOutgoing = false,
+                    IsText = false,
+                    Title = file.Name,
+                    SizeBytes = file.SizeBytes,
+                    LocalPath = savedPath,
+                    StatusText = $"{formattedSize} · Saved · {now.ToLocalTime():h:mm tt}",
+                    TimestampUtc = now,
+                    DateSection = ChatTimelineItem.FormatSection(now),
+                    IsInProgress = false,
+                    Progress = 100
+                };
+                AppendAndPersistItem(card, "Received", "File");
+                button.Content = "Downloaded";
+            }
+            catch
+            {
+                button.Content = "Retry";
+            }
+            finally
+            {
+                button.IsEnabled = true;
+            }
+        }
+
+        #endregion
 
         protected override void OnClosed(EventArgs e)
         {

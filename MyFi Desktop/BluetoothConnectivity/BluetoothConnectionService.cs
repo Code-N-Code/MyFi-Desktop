@@ -115,7 +115,8 @@ namespace MyFi_Desktop.BluetoothConnectivity
         public async Task<(string? ServerUrl, string? Error)> ReadServerUrlAsync(
             ulong bluetoothAddress,
             IProgress<string>? statusProgress = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string? clientName = null)
         {
             try
             {
@@ -136,9 +137,9 @@ namespace MyFi_Desktop.BluetoothConnectivity
 
                 using GattDeviceService service = servicesResult.Services[0];
 
-                // Send PC name so Android can prompt the user with our real hostname
+                // Send PC name so Android can prompt the user with our display name
                 statusProgress?.Report("Sending connection request...");
-                await SendConnectionRequestAsync(service);
+                await SendConnectionRequestAsync(service, clientName);
 
                 GattCharacteristicsResult charsResult = await service.GetCharacteristicsForUuidAsync(
                     ConnectionInfoCharUuid,
@@ -199,7 +200,7 @@ namespace MyFi_Desktop.BluetoothConnectivity
             }
         }
 
-        private static async Task SendConnectionRequestAsync(GattDeviceService service)
+        private static async Task SendConnectionRequestAsync(GattDeviceService service, string? clientName)
         {
             GattCharacteristicsResult reqChars = await service.GetCharacteristicsForUuidAsync(
                 ConnectionRequestCharUuid,
@@ -210,9 +211,10 @@ namespace MyFi_Desktop.BluetoothConnectivity
                 return;
             }
 
+            string resolvedName = string.IsNullOrWhiteSpace(clientName) ? Environment.MachineName : clientName.Trim();
             GattCharacteristic requestChar = reqChars.Characteristics[0];
             DataWriter writer = new DataWriter();
-            writer.WriteBytes(Encoding.UTF8.GetBytes(Environment.MachineName));
+            writer.WriteBytes(Encoding.UTF8.GetBytes(resolvedName));
             await requestChar.WriteValueWithResultAsync(writer.DetachBuffer());
         }
     }

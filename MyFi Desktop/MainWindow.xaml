@@ -4,357 +4,1307 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-        xmlns:local="clr-namespace:MyFi_Desktop"
         mc:Ignorable="d"
         Icon="/Assets/new_icon.png"
-        Title="MyFi" Height="720" Width="1080" Background="#F3F4F6">
+        Title="MyFi"
+        Height="740"
+        Width="1160"
+        MinHeight="620"
+        MinWidth="960"
+        Background="#F7F7F5">
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
+        <Style x:Key="PillButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="Foreground" Value="#111827" />
+            <Setter Property="BorderBrush" Value="#E5E7EB" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="16"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Opacity" Value="0.9" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="OrangeActionButtonStyle" TargetType="Button" BasedOn="{StaticResource PillButtonStyle}">
+            <Setter Property="Background" Value="#EA580C" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+    </Window.Resources>
+
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="250" />
+            <ColumnDefinition Width="228" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
-        <!-- <Button Content="Check" HorizontalAlignment="Center"  VerticalAlignment="Center" Click="CheckButtonClick"/> -->
 
-        <Border Grid.Column="0" Background="White">
+        <!-- LEFT NAVIGATION SIDEBAR -->
+        <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#E5E7EB" BorderThickness="0,0,1,0">
             <Grid>
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
-                    <RowDefinition Height="auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="20,30,20,40">
+                <!-- Brand Header -->
+                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="20,24,20,22">
                     <Image Source="/Assets/new_icon.png" Width="32" Height="32" />
-                    <TextBlock Text="MyFi" FontSize="22" FontWeight="Bold" Foreground="#E65100" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="MyFi"
+                               FontSize="21"
+                               FontWeight="Bold"
+                               Foreground="#111827"
+                               Margin="10,0,0,0"
+                               VerticalAlignment="Center" />
                 </StackPanel>
 
-                <StackPanel Grid.Row="1" Orientation="Vertical" Margin="10,0,10,0">
-                    <!-- Active Tab (Home/Share) -->
-                    <Button Background="#FFF3E0" BorderThickness="0" Padding="15,12" Margin="0,0,0,10" HorizontalContentAlignment="Left">
-                        <StackPanel Orientation="Horizontal">
-                            <Rectangle Width="4" Height="16" Fill="#E65100" RadiusX="2" RadiusY="2" Margin="0,0,10,0"/>
-                            <!-- Added PNG Icon -->
-                            <Image Source="Assets/home_black.png" Width="18" Height="18" Margin="0,0,10,0" />
-                            <TextBlock Text="Home / Share" Foreground="#E65100" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-
-                    <!-- Inactive Tab (Transfer History) -->
-                    <Button Background="Transparent" BorderThickness="0" Padding="15,12" Margin="0,0,0,10" HorizontalContentAlignment="Left">
-                        <StackPanel Orientation="Horizontal">
-                            <!-- Added PNG Icon -->
-                            <Image Source="Assets/history_black.png" Width="18" Height="18" Margin="14,0,10,0" />
-                            <TextBlock Text="Transfer History" Foreground="#333333" FontSize="14" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-
-                    <!-- Inactive Tab (Settings) -->
-                    <Button Background="Transparent" BorderThickness="0" Padding="15,12" HorizontalContentAlignment="Left">
-                        <StackPanel Orientation="Horizontal">
-                            <!-- Added PNG Icon -->
-                            <Image Source="Assets/setting_black.png" Width="18" Height="18" Margin="14,0,10,0" />
-                            <TextBlock Text="Settings" Foreground="#333333" FontSize="14" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
-
-                <!-- BOTTOM SECTION: Start/Stop Power Button -->
-                <StackPanel Grid.Row="2" HorizontalAlignment="Center" Margin="0,0,0,30">
-                    <TextBlock x:Name="ScanStatusText" Text="Scanning" Foreground="#4CAF50" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,0,0,5"/>
-                    <Button x:Name="ScanToggleButton" Background="#4CAF50" Width="50" Height="50" BorderThickness="0" Foreground="White" FontSize="20" FontWeight="Bold" Cursor="Hand" Click="ScanToggleButton_Click">
+                <!-- Primary Navigation: Home & Settings -->
+                <StackPanel Grid.Row="1" Margin="12,0,12,18">
+                    <Button x:Name="NavHomeButton"
+                            Background="#F3F4F6"
+                            BorderThickness="0"
+                            Padding="10,10"
+                            Margin="0,0,0,6"
+                            HorizontalContentAlignment="Left"
+                            Cursor="Hand"
+                            Click="NavHomeButton_Click">
                         <Button.Resources>
-                            <!-- Quick trick to make the button perfectly round in WPF -->
                             <Style TargetType="Border">
-                                <Setter Property="CornerRadius" Value="25"/>
+                                <Setter Property="CornerRadius" Value="12" />
                             </Style>
                         </Button.Resources>
-                        ⏻
+                        <StackPanel Orientation="Horizontal">
+                            <Border x:Name="NavHomeIndicator"
+                                    Width="3.5"
+                                    Height="18"
+                                    CornerRadius="2"
+                                    Background="#EA580C"
+                                    Margin="0,0,10,0" />
+                            <Image Source="Assets/home_black.png" Width="16" Height="16" Margin="0,0,10,0" />
+                            <TextBlock x:Name="NavHomeText"
+                                       Text="Home"
+                                       Foreground="#111827"
+                                       FontWeight="SemiBold"
+                                       FontSize="13.5"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="NavSettingsButton"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Padding="10,10"
+                            HorizontalContentAlignment="Left"
+                            Cursor="Hand"
+                            Click="NavSettingsButton_Click">
+                        <Button.Resources>
+                            <Style TargetType="Border">
+                                <Setter Property="CornerRadius" Value="12" />
+                            </Style>
+                        </Button.Resources>
+                        <StackPanel Orientation="Horizontal">
+                            <Border x:Name="NavSettingsIndicator"
+                                    Width="3.5"
+                                    Height="18"
+                                    CornerRadius="2"
+                                    Background="#EA580C"
+                                    Visibility="Hidden"
+                                    Margin="0,0,10,0" />
+                            <Image Source="Assets/setting_black.png" Width="16" Height="16" Margin="0,0,10,0" />
+                            <TextBlock x:Name="NavSettingsText"
+                                       Text="Settings"
+                                       Foreground="#4B5563"
+                                       FontWeight="Medium"
+                                       FontSize="13.5"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
                     </Button>
                 </StackPanel>
+
+                <!-- Paired Phones List (Clicking opens that device's Chat screen) -->
+                <Grid Grid.Row="2" Margin="16,4,16,12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0"
+                               Text="PAIRED PHONES"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Foreground="#9CA3AF"
+                               Margin="4,0,0,8" />
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <ItemsControl x:Name="PairedPhonesList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Background="{Binding CardBackground}"
+                                                BorderThickness="0"
+                                                Padding="10,8"
+                                                Margin="0,0,0,4"
+                                                HorizontalContentAlignment="Left"
+                                                Cursor="Hand"
+                                                Tag="{Binding}"
+                                                Click="PairedPhoneButton_Click">
+                                            <Button.Resources>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="CornerRadius" Value="10" />
+                                                </Style>
+                                            </Button.Resources>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Ellipse Grid.Column="0"
+                                                         Width="8"
+                                                         Height="8"
+                                                         Fill="{Binding DotColor}"
+                                                         Margin="0,4,10,0"
+                                                         VerticalAlignment="Top" />
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Text="{Binding Name}"
+                                                               FontSize="13"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="#111827"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding StatusLabel}"
+                                                               FontSize="11.5"
+                                                               Foreground="#6B7280" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock x:Name="NoPairedPhonesText"
+                                       Text="No paired phones yet"
+                                       FontSize="12"
+                                       Foreground="#9CA3AF"
+                                       Margin="4,4,0,0" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+
+                <!-- Bottom Scanner Toggle -->
+                <Border Grid.Row="3" BorderBrush="#E5E7EB" BorderThickness="0,1,0,0" Padding="18,14">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="ScanToggleButton"
+                                Background="#DCFCE7"
+                                Foreground="#15803D"
+                                Width="38"
+                                Height="38"
+                                BorderThickness="0"
+                                FontSize="16"
+                                FontWeight="Bold"
+                                Cursor="Hand"
+                                Click="ScanToggleButton_Click">
+                            <Button.Resources>
+                                <Style TargetType="Border">
+                                    <Setter Property="CornerRadius" Value="19" />
+                                </Style>
+                            </Button.Resources>
+                            ⏻
+                        </Button>
+                        <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="ScanStatusText"
+                                       Text="Scanning"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       Foreground="#111827" />
+                            <TextBlock x:Name="ScanSubStatusText"
+                                       Text="BLE discovery on"
+                                       FontSize="11"
+                                       Foreground="#6B7280" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
             </Grid>
         </Border>
 
-        <!-- Main Idle / Waiting Area -->
-        <Grid Grid.Column="1" Margin="30">
-            <StackPanel x:Name="IdleStatusPanel" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420">
-                <Border Width="84" Height="84" CornerRadius="42" Background="#FFF3E0" HorizontalAlignment="Center" Margin="0,0,0,20">
-                    <TextBlock Text="📡" FontSize="34" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </Border>
-                <TextBlock x:Name="MainStatusTitle"
-                           Text="Scanning for nearby devices..."
-                           FontSize="22"
-                           FontWeight="SemiBold"
-                           Foreground="#212121"
-                           HorizontalAlignment="Center"
-                           TextAlignment="Center"/>
-                <TextBlock x:Name="MainStatusSubtitle"
-                           Text="Keep your Android phone with MyFi nearby. A connection popup will appear automatically."
-                           FontSize="14"
-                           Foreground="#6B7280"
-                           HorizontalAlignment="Center"
-                           TextAlignment="Center"
-                           TextWrapping="Wrap"
-                           Margin="0,10,0,24"/>
-                <Button x:Name="ReopenPopupButton"
-                        Content="Show Nearby Device"
-                        Visibility="Collapsed"
-                        Background="#E65100"
-                        Foreground="White"
-                        FontWeight="SemiBold"
-                        Padding="22,10"
-                        BorderThickness="0"
-                        HorizontalAlignment="Center"
-                        Cursor="Hand"
-                        Click="ReopenPopupButton_Click">
-                    <Button.Resources>
-                        <Style TargetType="Border">
-                            <Setter Property="CornerRadius" Value="20"/>
-                        </Style>
-                    </Button.Resources>
-                </Button>
-            </StackPanel>
+        <!-- RIGHT WORKSPACE AREA -->
+        <Grid Grid.Column="1">
 
-            <!-- Connected Shared Files View -->
-            <Grid x:Name="SharedFilesPanel" Visibility="Collapsed">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+            <!-- VIEW 1: DEDICATED HOME SCREEN -->
+            <ScrollViewer x:Name="HomeView"
+                          Background="#F7F7F5"
+                          VerticalScrollBarVisibility="Auto"
+                          Padding="30,26">
+                <StackPanel MaxWidth="860" HorizontalAlignment="Stretch">
 
-                <!-- Header -->
-                <Border Grid.Row="0" Background="White" CornerRadius="16" Padding="20,16" Margin="0,0,0,16">
-                    <Grid>
+                    <!-- Home Header -->
+                    <Grid Margin="0,0,0,22">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                            <TextBlock x:Name="ConnectedDeviceTitle"
-                                       Text="Connected Device"
-                                       FontSize="19"
-                                       FontWeight="SemiBold"
-                                       Foreground="#212121" />
-                            <TextBlock x:Name="ConnectedDeviceSubtitle"
-                                       Text="Loading shared files..."
-                                       FontSize="13"
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Home" FontSize="24" FontWeight="Bold" Foreground="#111827" />
+                            <TextBlock Text="Connect to a nearby Android phone or pick a paired device to open chat."
+                                       FontSize="13.5"
                                        Foreground="#6B7280"
                                        Margin="0,4,0,0" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="RefreshFilesButton"
-                                    Content="Refresh"
-                                    Background="#FFF3E0"
-                                    Foreground="#E65100"
-                                    FontWeight="SemiBold"
-                                    Padding="16,8"
-                                    Margin="0,0,10,0"
-                                    BorderThickness="0"
-                                    Cursor="Hand"
-                                    Click="RefreshFilesButton_Click">
-                                <Button.Resources>
-                                    <Style TargetType="Border">
-                                        <Setter Property="CornerRadius" Value="16"/>
-                                    </Style>
-                                </Button.Resources>
-                            </Button>
-                            <Button x:Name="DisconnectButton"
-                                    Content="Disconnect"
-                                    Background="#F3F4F6"
-                                    Foreground="#374151"
-                                    FontWeight="SemiBold"
-                                    Padding="16,8"
-                                    BorderThickness="0"
-                                    Cursor="Hand"
-                                    Click="DisconnectButton_Click">
-                                <Button.Resources>
-                                    <Style TargetType="Border">
-                                        <Setter Property="CornerRadius" Value="16"/>
-                                    </Style>
-                                </Button.Resources>
-                            </Button>
+                        <Border Grid.Column="1"
+                                x:Name="HomeScanBadge"
+                                Background="#FFFFFF"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="16"
+                                Padding="12,6"
+                                VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse x:Name="HomeScanDot" Width="8" Height="8" Fill="#22C55E" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                <TextBlock x:Name="HomeScanBadgeText" Text="BLE Scanning Active" FontSize="12.5" FontWeight="SemiBold" Foreground="#111827" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Active Connection Banner (Visible when connected while on Home) -->
+                    <Border x:Name="HomeConnectedBanner"
+                            Background="#FFFFFF"
+                            BorderBrush="#22C55E"
+                            BorderThickness="1.2"
+                            CornerRadius="16"
+                            Padding="18,14"
+                            Margin="0,0,0,18"
+                            Visibility="Collapsed">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Width="40" Height="40" CornerRadius="12" Background="#DCFCE7" Margin="0,0,14,0">
+                                    <TextBlock Text="📱" FontSize="19" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="HomeConnectedTitle" Text="Connected to Phone" FontSize="15" FontWeight="SemiBold" Foreground="#111827" />
+                                    <TextBlock x:Name="HomeConnectedSubtitle" Text="192.168.1.42:8080 · Wi-Fi" FontSize="12.5" Foreground="#15803D" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="Open Chat"
+                                        Style="{StaticResource OrangeActionButtonStyle}"
+                                        Padding="16,8"
+                                        Margin="0,0,8,0"
+                                        Click="HomeOpenActiveChat_Click" />
+                                <Button Content="Disconnect"
+                                        Style="{StaticResource PillButtonStyle}"
+                                        Padding="14,8"
+                                        Click="DisconnectButton_Click" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Hero Bento Row: Discovery & Manual Connect + Stats/Storage -->
+                    <Grid Margin="0,0,0,18">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.45*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Left Hero Card: Nearby Discovery & URL Connect -->
+                        <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="18" Padding="22">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                    <Border Width="44" Height="44" CornerRadius="14" Background="#F3F4F6" Margin="0,0,14,0">
+                                        <TextBlock Text="📡" FontSize="21" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="MainStatusTitle"
+                                                   Text="Scanning for nearby devices..."
+                                                   FontSize="16.5"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#111827"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock x:Name="MainStatusSubtitle"
+                                                   Text="Keep MyFi open on your Android phone for automatic pairing."
+                                                   FontSize="12.5"
+                                                   Foreground="#6B7280"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <Button x:Name="ReopenPopupButton"
+                                        Content="Show Nearby Device Popup"
+                                        Visibility="Collapsed"
+                                        Style="{StaticResource PillButtonStyle}"
+                                        HorizontalAlignment="Left"
+                                        Margin="0,0,0,14"
+                                        Click="ReopenPopupButton_Click" />
+
+                                <Border Height="1" Background="#E5E7EB" Margin="0,4,0,14" />
+
+                                <TextBlock Text="Or connect directly via phone server URL" FontSize="12" FontWeight="SemiBold" Foreground="#6B7280" Margin="0,0,0,8" />
+                                <Border Background="#F7F7F5" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="20" Padding="6">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid Grid.Column="0" Margin="10,0,8,0">
+                                            <TextBlock x:Name="ManualUrlPlaceholder"
+                                                       Text="http://192.168.1.42:8080"
+                                                       FontSize="13"
+                                                       Foreground="#9CA3AF"
+                                                       VerticalAlignment="Center"
+                                                       IsHitTestVisible="False" />
+                                            <TextBox x:Name="ManualUrlBox"
+                                                     Background="Transparent"
+                                                     BorderThickness="0"
+                                                     FontSize="13"
+                                                     Foreground="#111827"
+                                                     VerticalAlignment="Center"
+                                                     TextChanged="ManualUrlBox_TextChanged"
+                                                     KeyDown="ManualUrlBox_KeyDown" />
+                                        </Grid>
+                                        <Button x:Name="ManualConnectButton"
+                                                Grid.Column="1"
+                                                Content="Connect"
+                                                Style="{StaticResource OrangeActionButtonStyle}"
+                                                Padding="16,7"
+                                                Click="ManualConnectButton_Click" />
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Right Summary Column: Today's Transfers & Save Path -->
+                        <StackPanel Grid.Column="2">
+                            <Border Background="#FFFFFF" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="18" Padding="18" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="Today's Transfers" FontSize="12" FontWeight="SemiBold" Foreground="#6B7280" />
+                                    <TextBlock x:Name="HomeTodayStatsText"
+                                               Text="0 files · 0 B"
+                                               FontSize="18"
+                                               FontWeight="Bold"
+                                               Foreground="#111827"
+                                               Margin="0,6,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Background="#FFFFFF" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="18" Padding="18">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                        <TextBlock Text="Save Folder" FontSize="12" FontWeight="SemiBold" Foreground="#6B7280" />
+                                        <TextBlock x:Name="HomeSavePathText"
+                                                   Text="Downloads\MyFi"
+                                                   FontSize="13.5"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#111827"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Margin="0,6,0,0" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1"
+                                            Content="Change"
+                                            Style="{StaticResource PillButtonStyle}"
+                                            Padding="12,5"
+                                            FontSize="12"
+                                            VerticalAlignment="Center"
+                                            Click="ChangeSaveFolderButton_Click" />
+                                </Grid>
+                            </Border>
                         </StackPanel>
                     </Grid>
-                </Border>
 
-                <!-- File List -->
-                <Grid Grid.Row="1">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ItemsControl x:Name="SharedFilesList">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Background="White" CornerRadius="14" Padding="16,12" Margin="0,0,0,10">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
+                    <!-- Paired Devices Grid on Home -->
+                    <Border Background="#FFFFFF" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="18" Padding="20">
+                        <StackPanel>
+                            <TextBlock Text="Paired Devices" FontSize="15" FontWeight="SemiBold" Foreground="#111827" Margin="0,0,0,4" />
+                            <TextBlock Text="Click any device to view chat history or start transferring files." FontSize="12.5" Foreground="#6B7280" Margin="0,0,0,14" />
 
-                                            <Border Grid.Column="0" Width="40" Height="40" CornerRadius="10" Background="#FFF3E0" Margin="0,0,14,0">
-                                                <TextBlock Text="{Binding Icon}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <ItemsControl x:Name="HomePairedDevicesList">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Background="#F7F7F5"
+                                                BorderBrush="#E5E7EB"
+                                                BorderThickness="1"
+                                                Padding="14,12"
+                                                Margin="0,0,12,12"
+                                                Width="240"
+                                                HorizontalContentAlignment="Stretch"
+                                                Cursor="Hand"
+                                                Tag="{Binding}"
+                                                Click="PairedPhoneButton_Click">
+                                            <Button.Resources>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="CornerRadius" Value="14" />
+                                                </Style>
+                                            </Button.Resources>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Width="36" Height="36" CornerRadius="10" Background="#FFFFFF" Margin="0,0,12,0">
+                                                    <TextBlock Text="📱" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="#111827" TextTrimming="CharacterEllipsis" />
+                                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                        <Ellipse Width="7" Height="7" Fill="{Binding DotColor}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding StatusLabel}" FontSize="11.5" Foreground="#6B7280" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="2" Text="›" FontSize="18" Foreground="#9CA3AF" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock x:Name="HomeNoDevicesText"
+                                       Text="No paired phones yet. Connect once via BLE or URL and your device will appear here."
+                                       FontSize="13"
+                                       Foreground="#9CA3AF"
+                                       TextWrapping="Wrap"
+                                       Margin="0,4,0,4" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- VIEW 2: DEDICATED CHAT SCREEN (Visible after connection or clicking a paired device) -->
+            <Grid x:Name="ChatView" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="296" />
+                </Grid.ColumnDefinitions>
+
+                <!-- CENTER CHAT & TRANSFER HISTORY COLUMN -->
+                <Grid Grid.Column="0"
+                      Background="#F7F7F5"
+                      AllowDrop="True"
+                      DragOver="DropTarget_DragOver"
+                      Drop="DropTarget_Drop">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Top Bar (2 clean rows so device name & actions never collide) -->
+                    <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#E5E7EB" BorderThickness="0,0,0,1" Padding="18,12">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0"
+                                            Content="←"
+                                            Style="{StaticResource PillButtonStyle}"
+                                            Padding="10,4"
+                                            Margin="0,0,10,0"
+                                            ToolTip="Back to Home"
+                                            Click="NavHomeButton_Click" />
+                                    <Border Grid.Column="1" Width="36" Height="36" CornerRadius="10" Background="#F3F4F6" Margin="0,0,10,0">
+                                        <TextBlock Text="📱" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                        <TextBlock x:Name="ActiveDeviceTitle"
+                                                   Text="Connected Device"
+                                                   FontSize="15.5"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#111827"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                            <Ellipse x:Name="ActiveDeviceDot"
+                                                     Width="7"
+                                                     Height="7"
+                                                     Fill="#22C55E"
+                                                     Margin="0,0,6,0"
+                                                     VerticalAlignment="Center" />
+                                            <TextBlock x:Name="ActiveDeviceSubtitle"
+                                                       Text="Connected · Wi-Fi"
+                                                       FontSize="12"
+                                                       Foreground="#6B7280"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="BrowsePhoneButton"
+                                            Content="Phone Folder"
+                                            Style="{StaticResource PillButtonStyle}"
+                                            Margin="0,0,8,0"
+                                            Visibility="Collapsed"
+                                            Click="BrowsePhoneButton_Click" />
+
+                                    <Button x:Name="ReconnectButton"
+                                            Content="Reconnect"
+                                            Style="{StaticResource OrangeActionButtonStyle}"
+                                            Padding="12,6"
+                                            Margin="0,0,8,0"
+                                            Visibility="Collapsed"
+                                            Click="ReconnectButton_Click" />
+
+                                    <Button x:Name="DisconnectButton"
+                                            Content="Disconnect"
+                                            Style="{StaticResource PillButtonStyle}"
+                                            Visibility="Collapsed"
+                                            Click="DisconnectButton_Click" />
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Search & Filter Row -->
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <Border Grid.Column="0"
+                                        Background="#F7F7F5"
+                                        BorderBrush="#E5E7EB"
+                                        BorderThickness="1"
+                                        CornerRadius="15"
+                                        Padding="12,5"
+                                        Margin="0,0,10,0">
+                                    <Grid>
+                                        <TextBlock x:Name="SearchPlaceholderText"
+                                                   Text="🔍 Search messages or files..."
+                                                   FontSize="12"
+                                                   Foreground="#9CA3AF"
+                                                   VerticalAlignment="Center"
+                                                   IsHitTestVisible="False" />
+                                        <TextBox x:Name="SearchChatBox"
+                                                 Background="Transparent"
+                                                 BorderThickness="0"
+                                                 FontSize="12"
+                                                 Foreground="#111827"
+                                                 VerticalAlignment="Center"
+                                                 TextChanged="SearchChatBox_TextChanged" />
+                                    </Grid>
+                                </Border>
+
+                                <Border Grid.Column="1" Background="#F3F4F6" CornerRadius="15" Padding="3">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="FilterAllButton"
+                                                Content="All"
+                                                Background="#FFFFFF"
+                                                Foreground="#111827"
+                                                BorderThickness="0"
+                                                Padding="12,4"
+                                                FontSize="12"
+                                                FontWeight="SemiBold"
+                                                Cursor="Hand"
+                                                Click="FilterChip_Click"
+                                                Tag="All">
+                                            <Button.Resources>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="CornerRadius" Value="12" />
+                                                </Style>
+                                            </Button.Resources>
+                                        </Button>
+                                        <Button x:Name="FilterFilesButton"
+                                                Content="Files"
+                                                Background="Transparent"
+                                                Foreground="#6B7280"
+                                                BorderThickness="0"
+                                                Padding="12,4"
+                                                FontSize="12"
+                                                FontWeight="Medium"
+                                                Cursor="Hand"
+                                                Click="FilterChip_Click"
+                                                Tag="Files">
+                                            <Button.Resources>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="CornerRadius" Value="12" />
+                                                </Style>
+                                            </Button.Resources>
+                                        </Button>
+                                        <Button x:Name="FilterTextButton"
+                                                Content="Text"
+                                                Background="Transparent"
+                                                Foreground="#6B7280"
+                                                BorderThickness="0"
+                                                Padding="12,4"
+                                                FontSize="12"
+                                                FontWeight="Medium"
+                                                Cursor="Hand"
+                                                Click="FilterChip_Click"
+                                                Tag="Text">
+                                            <Button.Resources>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="CornerRadius" Value="12" />
+                                                </Style>
+                                            </Button.Resources>
+                                        </Button>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Chat & Transfer History Feed -->
+                    <ScrollViewer x:Name="ChatScrollViewer"
+                                  Grid.Row="1"
+                                  VerticalScrollBarVisibility="Auto"
+                                  Padding="24,18">
+                        <StackPanel>
+                            <ItemsControl x:Name="ChatTimelineList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,0,0,12">
+                                            <!-- Date Divider -->
+                                            <Border Visibility="{Binding ShowDateHeader, Converter={StaticResource BoolToVis}}"
+                                                    Background="#EAEAE6"
+                                                    CornerRadius="10"
+                                                    Padding="10,3"
+                                                    HorizontalAlignment="Center"
+                                                    Margin="0,4,0,12">
+                                                <TextBlock Text="{Binding DateSection}"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="#6B7280" />
                                             </Border>
 
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
-                                                <TextBlock Text="{Binding Name}"
-                                                           FontSize="14"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="#212121"
-                                                           TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding Subtitle}"
-                                                           FontSize="12"
-                                                           Foreground="#6B7280"
-                                                           Margin="0,2,0,0" />
-                                            </StackPanel>
+                                            <!-- Incoming File Card (Left) -->
+                                            <Border Visibility="{Binding IsIncomingFile, Converter={StaticResource BoolToVis}}"
+                                                    Background="#FFFFFF"
+                                                    BorderBrush="#E5E7EB"
+                                                    BorderThickness="1"
+                                                    CornerRadius="16"
+                                                    Padding="14,12"
+                                                    MaxWidth="420"
+                                                    HorizontalAlignment="Left">
+                                                <Grid>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="Auto" />
+                                                    </Grid.RowDefinitions>
+                                                    <Grid Grid.Row="0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Grid.Column="0" Width="40" Height="40" CornerRadius="10" Background="#F3F4F6" Margin="0,0,12,0">
+                                                            <TextBlock Text="{Binding FileIcon}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Title}"
+                                                                       FontSize="13.5"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="#111827"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding StatusText}"
+                                                                       FontSize="12"
+                                                                       Foreground="#6B7280"
+                                                                       Margin="0,2,0,0" />
+                                                        </StackPanel>
+                                                    </Grid>
 
-                                            <Button Grid.Column="2"
-                                                    Content="Download"
-                                                    Background="#E65100"
-                                                    Foreground="White"
-                                                    FontWeight="SemiBold"
-                                                    Padding="16,8"
-                                                    BorderThickness="0"
-                                                    Cursor="Hand"
-                                                    VerticalAlignment="Center"
-                                                    Tag="{Binding}"
-                                                    Click="DownloadFileButton_Click">
-                                                <Button.Resources>
-                                                    <Style TargetType="Border">
-                                                        <Setter Property="CornerRadius" Value="16"/>
-                                                    </Style>
-                                                </Button.Resources>
-                                            </Button>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                                                    <ProgressBar Grid.Row="1"
+                                                                 Value="{Binding Progress}"
+                                                                 Minimum="0"
+                                                                 Maximum="100"
+                                                                 Height="5"
+                                                                 Margin="0,10,0,0"
+                                                                 Foreground="#EA580C"
+                                                                 Background="#E5E7EB"
+                                                                 BorderThickness="0"
+                                                                 Visibility="{Binding IsInProgress, Converter={StaticResource BoolToVis}}" />
+
+                                                    <StackPanel Grid.Row="2"
+                                                                Orientation="Horizontal"
+                                                                Margin="0,10,0,0"
+                                                                Visibility="{Binding ShowOpenActions, Converter={StaticResource BoolToVis}}">
+                                                        <Button Content="Open"
+                                                                Style="{StaticResource PillButtonStyle}"
+                                                                Padding="12,4"
+                                                                FontSize="12"
+                                                                Margin="0,0,8,0"
+                                                                Tag="{Binding}"
+                                                                Click="OpenChatFileButton_Click" />
+                                                        <Button Content="Show in Folder"
+                                                                Style="{StaticResource PillButtonStyle}"
+                                                                Padding="12,4"
+                                                                FontSize="12"
+                                                                Tag="{Binding}"
+                                                                Click="ShowInFolderButton_Click" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+
+                                            <!-- Outgoing File Card (Right) -->
+                                            <Border Visibility="{Binding IsOutgoingFile, Converter={StaticResource BoolToVis}}"
+                                                    Background="#FFFFFF"
+                                                    BorderBrush="#E5E7EB"
+                                                    BorderThickness="1"
+                                                    CornerRadius="16"
+                                                    Padding="14,12"
+                                                    MaxWidth="420"
+                                                    HorizontalAlignment="Right">
+                                                <Grid>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="Auto" />
+                                                    </Grid.RowDefinitions>
+                                                    <Grid Grid.Row="0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Grid.Column="0" Width="40" Height="40" CornerRadius="10" Background="#F3F4F6" Margin="0,0,12,0">
+                                                            <TextBlock Text="{Binding FileIcon}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Title}"
+                                                                       FontSize="13.5"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="#111827"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding StatusText}"
+                                                                       FontSize="12"
+                                                                       Foreground="#6B7280"
+                                                                       Margin="0,2,0,0" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <ProgressBar Grid.Row="1"
+                                                                 Value="{Binding Progress}"
+                                                                 Minimum="0"
+                                                                 Maximum="100"
+                                                                 Height="5"
+                                                                 Margin="0,10,0,0"
+                                                                 Foreground="#EA580C"
+                                                                 Background="#E5E7EB"
+                                                                 BorderThickness="0"
+                                                                 Visibility="{Binding IsInProgress, Converter={StaticResource BoolToVis}}" />
+                                                </Grid>
+                                            </Border>
+
+                                            <!-- Incoming Text Bubble (Left) -->
+                                            <Border Visibility="{Binding IsIncomingText, Converter={StaticResource BoolToVis}}"
+                                                    Background="#FFFFFF"
+                                                    BorderBrush="#E5E7EB"
+                                                    BorderThickness="1"
+                                                    CornerRadius="16"
+                                                    Padding="14,10"
+                                                    MaxWidth="420"
+                                                    HorizontalAlignment="Left">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Title}"
+                                                               FontSize="13.5"
+                                                               Foreground="#111827"
+                                                               TextWrapping="Wrap" />
+                                                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                        <TextBlock Text="{Binding TimeLabel}"
+                                                                   FontSize="11"
+                                                                   Foreground="#9CA3AF"
+                                                                   VerticalAlignment="Center"
+                                                                   Margin="0,0,10,0" />
+                                                        <Button Content="Copy"
+                                                                Style="{StaticResource PillButtonStyle}"
+                                                                Padding="8,2"
+                                                                FontSize="11"
+                                                                Tag="{Binding}"
+                                                                Click="CopyChatTextButton_Click" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Border>
+
+                                            <!-- Outgoing Text Bubble (Right - Calm Slate Neutral) -->
+                                            <Border Visibility="{Binding IsOutgoingText, Converter={StaticResource BoolToVis}}"
+                                                    Background="#E9ECF0"
+                                                    CornerRadius="16"
+                                                    Padding="14,10"
+                                                    MaxWidth="420"
+                                                    HorizontalAlignment="Right">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Title}"
+                                                               FontSize="13.5"
+                                                               Foreground="#111827"
+                                                               TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding StatusText}"
+                                                               FontSize="11"
+                                                               Foreground="#6B7280"
+                                                               HorizontalAlignment="Right"
+                                                               Margin="0,4,0,0" />
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock x:Name="EmptyChatHintText"
+                                       Text="No messages or files yet. Drop files here or type a message below."
+                                       FontSize="13"
+                                       Foreground="#9CA3AF"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,40,0,0"
+                                       Visibility="Collapsed" />
+                        </StackPanel>
                     </ScrollViewer>
 
-                    <TextBlock x:Name="EmptyFilesText"
-                               Text="No files are currently shared. Select a folder on your phone and click Refresh."
-                               FontSize="14"
-                               Foreground="#6B7280"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"
-                               TextAlignment="Center"
-                               TextWrapping="Wrap"
-                               MaxWidth="360"
-                               Visibility="Collapsed" />
+                    <!-- Bottom Composer Dock / Offline Banner -->
+                    <Border Grid.Row="2" Background="#F7F7F5" Padding="20,10,20,18">
+                        <Grid>
+                        <Border x:Name="ChatComposerBar"
+                                Background="#FFFFFF"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="24"
+                                Padding="8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,8,0">
+                                    <Button x:Name="PickFilesButton"
+                                            Content="+ Files"
+                                            Style="{StaticResource PillButtonStyle}"
+                                            Padding="12,6"
+                                            Margin="0,0,6,0"
+                                            Click="PickFilesButton_Click" />
+                                    <Button x:Name="PickFolderButton"
+                                            Content="+ Folder"
+                                            Style="{StaticResource PillButtonStyle}"
+                                            Padding="12,6"
+                                            Click="PickFolderButton_Click" />
+                                </StackPanel>
+
+                                <Grid Grid.Column="1" Margin="4,0,8,0">
+                                    <TextBlock x:Name="ChatInputPlaceholder"
+                                               Text="Send text or link..."
+                                               FontSize="13.5"
+                                               Foreground="#9CA3AF"
+                                               VerticalAlignment="Center"
+                                               IsHitTestVisible="False" />
+                                    <TextBox x:Name="ChatInputBox"
+                                             Background="Transparent"
+                                             BorderThickness="0"
+                                             FontSize="13.5"
+                                             Foreground="#111827"
+                                             VerticalAlignment="Center"
+                                             TextChanged="ChatInputBox_TextChanged"
+                                             KeyDown="ChatInputBox_KeyDown" />
+                                </Grid>
+
+                                <Button x:Name="SendTextButton"
+                                        Grid.Column="2"
+                                        Content="➤"
+                                        Style="{StaticResource OrangeActionButtonStyle}"
+                                        Width="36"
+                                        Height="36"
+                                        Padding="0"
+                                        FontSize="14"
+                                        Click="SendTextButton_Click" />
+                            </Grid>
+                        </Border>
+
+                        <Border x:Name="ChatOfflineBanner"
+                                Background="#FFFFFF"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
+                                CornerRadius="16"
+                                Padding="14,10"
+                                Visibility="Collapsed">
+                            <TextBlock Text="Viewing saved chat history (offline). Connect to this phone to send new files or messages."
+                                       FontSize="12.5"
+                                       Foreground="#6B7280"
+                                       HorizontalAlignment="Center" />
+                        </Border>
+                        </Grid>
+                    </Border>
                 </Grid>
 
-                <!-- Download Status Footer -->
-                <Border Grid.Row="2" Background="White" CornerRadius="14" Padding="16,12" Margin="0,12,0,0">
-                    <StackPanel>
-                        <TextBlock x:Name="DownloadStatusText"
-                                   Text="Files save to Downloads\MyFi"
-                                   FontSize="13"
-                                   Foreground="#374151" />
-                        <ProgressBar x:Name="DownloadProgressBar"
-                                     Height="6"
-                                     Minimum="0"
-                                     Maximum="100"
-                                     Margin="0,8,0,0"
-                                     Foreground="#E65100"
-                                     Background="#F3F4F6"
-                                     BorderThickness="0"
-                                     Visibility="Collapsed" />
-                    </StackPanel>
+                <!-- RIGHT UTILITY BENTO COLUMN (Inside ChatView) -->
+                <Border Grid.Column="1" Background="#F7F7F5" BorderBrush="#E5E7EB" BorderThickness="1,0,0,0" Padding="18">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Card 1: Connection Diagram & IP -->
+                        <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="16" Padding="18" Margin="0,0,0,14">
+                            <StackPanel HorizontalAlignment="Center">
+                                <Border Background="#F7F7F5" CornerRadius="14" Padding="20,16" Margin="0,0,0,12" HorizontalAlignment="Center">
+                                    <TextBlock Text="📱  ⇄  💻" FontSize="26" HorizontalAlignment="Center" />
+                                </Border>
+                                <TextBlock x:Name="UtilityConnectionStateText"
+                                           Text="Connected"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="#111827"
+                                           HorizontalAlignment="Center" />
+                                <Border Background="#F3F4F6" CornerRadius="12" Padding="12,5" Margin="0,8,0,0" HorizontalAlignment="Center">
+                                    <TextBlock x:Name="UtilityIpText"
+                                               Text="192.168.1.42:8080"
+                                               FontSize="12"
+                                               FontWeight="Medium"
+                                               Foreground="#4B5563" />
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Card 2: Drag & Drop Send Zone -->
+                        <Border x:Name="DropZoneCard"
+                                Grid.Row="1"
+                                Background="#FFFFFF"
+                                BorderBrush="#D1D5DB"
+                                BorderThickness="1.5"
+                                CornerRadius="16"
+                                Padding="18"
+                                Margin="0,0,0,14"
+                                AllowDrop="True"
+                                Cursor="Hand"
+                                DragOver="DropTarget_DragOver"
+                                Drop="DropTarget_Drop"
+                                MouseLeftButtonUp="DropZoneCard_Click">
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                <Border Width="48" Height="48" CornerRadius="24" Background="#F3F4F6" HorizontalAlignment="Center" Margin="0,0,0,12">
+                                    <TextBlock Text="⬆" FontSize="20" Foreground="#4B5563" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="Drop Files Here to Send"
+                                           FontSize="14"
+                                           FontWeight="SemiBold"
+                                           Foreground="#111827"
+                                           HorizontalAlignment="Center"
+                                           TextAlignment="Center" />
+                                <TextBlock Text="or click to pick files for the connected phone"
+                                           FontSize="12"
+                                           Foreground="#6B7280"
+                                           HorizontalAlignment="Center"
+                                           TextAlignment="Center"
+                                           TextWrapping="Wrap"
+                                           Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Card 3: Today's Stats & Save Folder -->
+                        <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="16" Padding="16">
+                            <StackPanel>
+                                <TextBlock Text="Today" FontSize="12" Foreground="#6B7280" />
+                                <TextBlock x:Name="TodayStatsText"
+                                           Text="0 files · 0 B"
+                                           FontSize="14.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="#111827"
+                                           Margin="0,2,0,12" />
+
+                                <Border Height="1" Background="#E5E7EB" Margin="0,0,0,12" />
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                        <TextBlock Text="Save to" FontSize="12" Foreground="#6B7280" />
+                                        <TextBlock x:Name="UtilitySavePathText"
+                                                   Text="Downloads\MyFi"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#111827"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Margin="0,2,0,0" />
+                                    </StackPanel>
+                                    <Button x:Name="ChangeSaveFolderButton"
+                                            Grid.Column="1"
+                                            Content="Change"
+                                            Style="{StaticResource PillButtonStyle}"
+                                            Padding="12,5"
+                                            FontSize="12"
+                                            VerticalAlignment="Center"
+                                            Click="ChangeSaveFolderButton_Click" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                 </Border>
             </Grid>
+
+            <!-- VIEW 3: SETTINGS -->
+            <ScrollViewer x:Name="SettingsView"
+                          Background="#F7F7F5"
+                          VerticalScrollBarVisibility="Auto"
+                          Visibility="Collapsed"
+                          Padding="32,28">
+                <StackPanel MaxWidth="680" HorizontalAlignment="Stretch">
+                    <TextBlock Text="Settings" FontSize="22" FontWeight="Bold" Foreground="#111827" />
+                    <TextBlock Text="Configure how MyFi Desktop identifies itself and saves incoming transfers."
+                               FontSize="13.5"
+                               Foreground="#6B7280"
+                               Margin="0,4,0,22" />
+
+                    <Border Background="#FFFFFF" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="16" Padding="20" Margin="0,0,0,16">
+                        <StackPanel>
+                            <TextBlock Text="Device Identity" FontSize="15" FontWeight="SemiBold" Foreground="#111827" Margin="0,0,0,12" />
+                            <TextBlock Text="Desktop Name (shown on your phone when pairing)" FontSize="12.5" Foreground="#6B7280" Margin="0,0,0,6" />
+                            <TextBox x:Name="SettingsDesktopNameBox"
+                                     Padding="10,8"
+                                     FontSize="13.5"
+                                     BorderBrush="#D1D5DB"
+                                     BorderThickness="1"
+                                     Margin="0,0,0,14" />
+
+                            <CheckBox x:Name="SettingsAutoDownloadCheck"
+                                      Content="Automatically download files offered from phone chat"
+                                      FontSize="13.5"
+                                      Foreground="#111827"
+                                      IsChecked="True" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="#FFFFFF" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="16" Padding="20" Margin="0,0,0,16">
+                        <StackPanel>
+                            <TextBlock Text="Storage" FontSize="15" FontWeight="SemiBold" Foreground="#111827" Margin="0,0,0,12" />
+                            <TextBlock Text="Default Save Folder" FontSize="12.5" Foreground="#6B7280" Margin="0,0,0,6" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="SettingsSaveFolderBox"
+                                         Grid.Column="0"
+                                         Padding="10,8"
+                                         FontSize="13"
+                                         BorderBrush="#D1D5DB"
+                                         BorderThickness="1"
+                                         Margin="0,0,10,0" />
+                                <Button Grid.Column="1"
+                                        Content="Browse..."
+                                        Style="{StaticResource PillButtonStyle}"
+                                        Padding="14,8"
+                                        Click="BrowseSettingsFolderButton_Click" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="SaveSettingsButton"
+                                Content="Save Changes"
+                                Style="{StaticResource OrangeActionButtonStyle}"
+                                Padding="18,9"
+                                Margin="0,0,12,0"
+                                Click="SaveSettingsButton_Click" />
+                        <Button x:Name="ClearHistoryButton"
+                                Content="Clear Chat History"
+                                Style="{StaticResource PillButtonStyle}"
+                                Padding="16,9"
+                                Click="ClearHistoryButton_Click" />
+                        <TextBlock x:Name="SettingsSavedNotice"
+                                   Text="Saved"
+                                   FontSize="13"
+                                   Foreground="#15803D"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"
+                                   Margin="14,0,0,0"
+                                   Visibility="Collapsed" />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
         </Grid>
 
-        <!-- In-Window Nearby Device Popup Overlay -->
+        <!-- OVERLAY 1: BROWSE PHONE SHARED FOLDER (/api/files) -->
+        <Grid x:Name="BrowsePhoneOverlay"
+              Grid.ColumnSpan="2"
+              Background="#66000000"
+              Visibility="Collapsed">
+            <Border Background="#FFFFFF"
+                    CornerRadius="18"
+                    Width="560"
+                    MaxHeight="520"
+                    Padding="22"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0" Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Phone Shared Folder" FontSize="17" FontWeight="SemiBold" Foreground="#111827" />
+                            <TextBlock x:Name="BrowseFilesSubtitle" Text="Loading files..." FontSize="12" Foreground="#6B7280" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button x:Name="RefreshFilesButton"
+                                    Content="Refresh"
+                                    Style="{StaticResource PillButtonStyle}"
+                                    Margin="0,0,8,0"
+                                    Click="RefreshFilesButton_Click" />
+                            <Button Content="Close"
+                                    Style="{StaticResource PillButtonStyle}"
+                                    Click="CloseBrowsePhoneButton_Click" />
+                        </StackPanel>
+                    </Grid>
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <ItemsControl x:Name="SharedFilesList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#F7F7F5" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="12" Padding="12,10" Margin="0,0,0,8">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{Binding Icon}" FontSize="18" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                    <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="#111827" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding Subtitle}" FontSize="11.5" Foreground="#6B7280" />
+                                                </StackPanel>
+                                                <Button Grid.Column="2"
+                                                        Content="Download"
+                                                        Style="{StaticResource OrangeActionButtonStyle}"
+                                                        Padding="12,6"
+                                                        Tag="{Binding}"
+                                                        Click="DownloadFileButton_Click" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock x:Name="EmptyFilesText"
+                                       Text="No folder shared on your phone right now."
+                                       FontSize="13"
+                                       Foreground="#6B7280"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,30,0,30"
+                                       Visibility="Collapsed" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- OVERLAY 2: IN-WINDOW NEARBY DEVICE POPUP -->
         <Grid x:Name="NearbyDeviceOverlay"
               Grid.ColumnSpan="2"
               Background="#66000000"
               Visibility="Collapsed">
-            <Border Background="White"
+            <Border Background="#FFFFFF"
                     CornerRadius="20"
-                    Width="440"
+                    Width="430"
                     Padding="24"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center">
                 <Border.Effect>
-                    <DropShadowEffect BlurRadius="30" ShadowDepth="8" Opacity="0.22" Color="#000000"/>
+                    <DropShadowEffect BlurRadius="28" ShadowDepth="6" Opacity="0.18" Color="#000000" />
                 </Border.Effect>
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="300" />
+                        <RowDefinition Height="280" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <!-- Header Badge -->
-                    <Border Grid.Row="0" Background="#FFF3E0" CornerRadius="12" Padding="12,5" HorizontalAlignment="Center" Margin="0,0,0,14">
-                        <TextBlock Text="NEARBY DEVICE FOUND" Foreground="#E65100" FontSize="11" FontWeight="Bold"/>
+                    <Border Grid.Row="0" Background="#F3F4F6" CornerRadius="12" Padding="12,5" HorizontalAlignment="Center" Margin="0,0,0,14">
+                        <TextBlock Text="NEARBY DEVICE FOUND" Foreground="#111827" FontSize="11" FontWeight="Bold" />
                     </Border>
 
-                    <!-- 3D Rotating Phone Viewer -->
-                    <Border Grid.Row="1" Background="#F3F4F6" CornerRadius="14" ClipToBounds="True">
-                        <wv2:WebView2 x:Name="ModelWebView"
-                                      HorizontalAlignment="Stretch"
-                                      VerticalAlignment="Stretch" />
+                    <Border Grid.Row="1" Background="#F7F7F5" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="14" ClipToBounds="True">
+                        <Grid>
+                            <TextBlock x:Name="ModelFallbackIcon"
+                                       Text="📱"
+                                       FontSize="54"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       Visibility="Collapsed" />
+                            <wv2:WebView2 x:Name="ModelWebView"
+                                          HorizontalAlignment="Stretch"
+                                          VerticalAlignment="Stretch" />
+                        </Grid>
                     </Border>
 
-                    <!-- Device Name -->
                     <TextBlock x:Name="DeviceNameText"
                                Grid.Row="2"
-                               Text="Samsung Galaxy S26 Ultra"
-                               FontSize="19"
+                               Text="Nearby Phone"
+                               FontSize="18"
                                FontWeight="SemiBold"
-                               Foreground="#212121"
+                               Foreground="#111827"
                                HorizontalAlignment="Center"
                                Margin="0,16,0,4" />
 
-                    <!-- Signal Strength -->
                     <TextBlock x:Name="SignalStrengthText"
                                Grid.Row="3"
                                Text="Signal strength: -- dBm"
-                               FontSize="13"
+                               FontSize="12.5"
                                Foreground="#6B7280"
                                HorizontalAlignment="Center"
-                               Margin="0,0,0,20" />
+                               Margin="0,0,0,18" />
 
-                    <!-- Action Buttons -->
                     <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Center">
                         <Button x:Name="DismissButton"
                                 Content="Dismiss"
-                                Background="#F3F4F6"
-                                Foreground="#374151"
-                                FontWeight="SemiBold"
-                                Padding="22,10"
-                                Margin="0,0,12,0"
-                                BorderThickness="0"
-                                Cursor="Hand"
-                                Click="DismissButton_Click">
-                            <Button.Resources>
-                                <Style TargetType="Border">
-                                    <Setter Property="CornerRadius" Value="20"/>
-                                </Style>
-                            </Button.Resources>
-                        </Button>
+                                Style="{StaticResource PillButtonStyle}"
+                                Padding="20,9"
+                                Margin="0,0,10,0"
+                                Click="DismissButton_Click" />
                         <Button x:Name="ConnectButton"
                                 Content="Connect Device"
-                                Background="#E65100"
-                                Foreground="White"
-                                FontWeight="SemiBold"
-                                Padding="24,10"
-                                BorderThickness="0"
-                                Cursor="Hand"
-                                Click="ConnectButton_Click">
-                            <Button.Resources>
-                                <Style TargetType="Border">
-                                    <Setter Property="CornerRadius" Value="20"/>
-                                </Style>
-                            </Button.Resources>
-                        </Button>
+                                Style="{StaticResource OrangeActionButtonStyle}"
+                                Padding="22,9"
+                                Click="ConnectButton_Click" />
                     </StackPanel>
                 </Grid>
             </Border>
         </Grid>
-
     </Grid>
 </Window>
