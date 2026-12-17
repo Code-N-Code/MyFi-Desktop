@@ -127,23 +127,44 @@ namespace MyFi_Desktop.Services
             }
         }
 
-        public async Task<string> DownloadFileAsync(
+        public Task<string> DownloadFileAsync(
             string serverUrl,
             SharedFileItem file,
             string destinationFolder,
             IProgress<double>? progress = null,
             CancellationToken cancellationToken = default)
         {
+            string fallbackName = string.IsNullOrWhiteSpace(file.Name) ? $"file_{file.Id}" : file.Name;
+            return DownloadFromPathAsync(
+                serverUrl,
+                file.DownloadPath,
+                fallbackName,
+                file.SizeBytes,
+                destinationFolder,
+                progress,
+                cancellationToken);
+        }
+
+        public async Task<string> DownloadFromPathAsync(
+            string serverUrl,
+            string downloadPath,
+            string fileName,
+            long expectedSizeBytes,
+            string destinationFolder,
+            IProgress<double>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
             Directory.CreateDirectory(destinationFolder);
 
-            string safeFileName = Path.GetFileName(file.Name);
+            string safeFileName = Path.GetFileName(fileName);
             if (string.IsNullOrWhiteSpace(safeFileName))
             {
-                safeFileName = $"file_{file.Id}";
+                safeFileName = "received_file";
             }
 
             string destinationPath = GetUniqueFilePath(destinationFolder, safeFileName);
-            string url = $"{serverUrl.TrimEnd('/')}{file.DownloadPath}";
+            string normalizedPath = downloadPath.StartsWith('/') ? downloadPath : "/" + downloadPath;
+            string url = $"{serverUrl.TrimEnd('/')}{normalizedPath}";
 
             using HttpResponseMessage response = await _httpClient.GetAsync(
                 url,
@@ -151,7 +172,7 @@ namespace MyFi_Desktop.Services
                 cancellationToken);
             response.EnsureSuccessStatusCode();
 
-            long totalBytes = response.Content.Headers.ContentLength ?? file.SizeBytes;
+            long totalBytes = response.Content.Headers.ContentLength ?? expectedSizeBytes;
             await using Stream sourceStream = await response.Content.ReadAsStreamAsync(cancellationToken);
             await using FileStream fileStream = new(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
 

@@ -26,6 +26,7 @@ namespace MyFi_Desktop
         private readonly BluetoothConnectionService _bleService;
         private readonly ShareClientService _shareClient = new();
         private readonly DispatcherTimer _deviceTimeoutTimer;
+        private readonly SemaphoreSlim _autoDownloadLock = new(1, 1);
 
         private NearbyDeviceEventArgs? _lastDetectedDevice;
         private DateTimeOffset _dismissedUntil = DateTimeOffset.MinValue;
@@ -256,10 +257,7 @@ namespace MyFi_Desktop
                 return;
             }
 
-            string downloadsFolder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                "Downloads",
-                "MyFi");
+            string downloadsFolder = GetDownloadsFolder();
 
             button.IsEnabled = false;
             button.Content = "Downloading...";
@@ -321,6 +319,11 @@ namespace MyFi_Desktop
             }, token);
         }
 
+        private static string GetDownloadsFolder() => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "Downloads",
+            "MyFi");
+
         private void OnChatEventReceived(ChatEventItem chatEvent)
         {
             Debug.WriteLine($"[MyFi] Live event #{chatEvent.Seq} {chatEvent.Type} from {chatEvent.Sender}: {chatEvent.Text}");
@@ -328,6 +331,70 @@ namespace MyFi_Desktop
                 && !string.Equals(chatEvent.Sender, "DESKTOP", StringComparison.OrdinalIgnoreCase))
             {
                 DownloadStatusText.Text = $"Phone: {chatEvent.Text}";
+                return;
+            }
+
+            if (string.Equals(chatEvent.Type, "FILE_OFFER", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(chatEvent.Sender, "DESKTOP", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(chatEvent.DownloadPath))
+            {
+                _ = AutoDownloadOfferedFileAsync(chatEvent);
+            }
+        }
+
+        private async Task AutoDownloadOfferedFileAsync(ChatEventItem chatEvent)
+        {
+            string? serverUrl = _connectedServerUrl;
+            CancellationToken token = _chatPollCts?.Token ?? CancellationToken.None;
+            if (string.IsNullOrWhiteSpace(serverUrl) || token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            try
+            {
+                await _autoDownloadLock.WaitAsync(token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            try
+            {
+                if (!_isConnected || !string.Equals(_connectedServerUrl, serverUrl, StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                DownloadProgressBar.Value = 0;
+                DownloadProgressBar.Visibility = Visibility.Visible;
+                DownloadStatusText.Text = $"Receiving {chatEvent.FileName}...";
+
+                Progress<double> progress = new(percent => DownloadProgressBar.Value = percent);
+                string savedPath = await _shareClient.DownloadFromPathAsync(
+                    serverUrl,
+                    chatEvent.DownloadPath,
+                    chatEvent.FileName,
+                    chatEvent.SizeBytes,
+                    GetDownloadsFolder(),
+                    progress,
+                    token);
+
+                DownloadStatusText.Text = $"Received: {savedPath}";
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                DownloadStatusText.Text = $"Receive failed for {chatEvent.FileName}: {ex.Message}";
+                Debug.WriteLine($"[MyFi] Auto-download failed: {ex.Message}");
+            }
+            finally
+            {
+                DownloadProgressBar.Visibility = Visibility.Collapsed;
+                _autoDownloadLock.Release();
             }
         }
 
