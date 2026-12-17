@@ -134,6 +134,7 @@ namespace MyFi_Desktop.Services
             request.Headers.TransferEncodingChunked = false;
             string resolvedPeer = string.IsNullOrWhiteSpace(peerName) ? Environment.MachineName : peerName.Trim();
             request.Headers.TryAddWithoutValidation("X-MyFi-Peer", resolvedPeer);
+            request.Headers.TryAddWithoutValidation("X-MyFi-File-Size", fileStream.Length.ToString());
 
             using HttpResponseMessage response = await _httpClient.SendAsync(
                 request,
