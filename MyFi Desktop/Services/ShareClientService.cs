@@ -7,6 +7,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using MyFi_Desktop.Models;
@@ -17,6 +18,12 @@ namespace MyFi_Desktop.Services
 
     public sealed class ShareClientService
     {
+        private static readonly JsonSerializerOptions DeviceStatusJsonOptions = new()
+        {
+            PropertyNameCaseInsensitive = true,
+            Converters = { new JsonStringEnumConverter(allowIntegerValues: true) }
+        };
+
         private readonly HttpClient _httpClient = new()
         {
             Timeout = TimeSpan.FromMinutes(10)
@@ -29,6 +36,24 @@ namespace MyFi_Desktop.Services
             string url = $"{serverUrl.TrimEnd('/')}/api/chat/events?since=0&waitMs=0";
             using HttpResponseMessage response = await _httpClient.GetAsync(url, cancellationToken);
             return response.IsSuccessStatusCode;
+        }
+
+        public async Task<DeviceStatus?> GetDeviceStatusAsync(
+            string serverUrl,
+            CancellationToken cancellationToken = default)
+        {
+            string url = $"{serverUrl.TrimEnd('/')}/api/device/status";
+            using HttpResponseMessage response = await _httpClient.GetAsync(url, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            return await JsonSerializer.DeserializeAsync<DeviceStatus>(
+                stream,
+                DeviceStatusJsonOptions,
+                cancellationToken);
         }
 
         public async Task<List<SharedFileItem>> GetFilesAsync(

@@ -861,6 +861,47 @@ namespace MyFi_Desktop
                     ex => Debug.WriteLine($"[MyFi] Chat event poll error: {ex.Message}"),
                     token);
             }, token);
+
+            _ = Task.Run(() => PollDeviceStatusAsync(serverUrl, token), token);
+        }
+
+        private async Task PollDeviceStatusAsync(string serverUrl, CancellationToken token)
+        {
+            while (!token.IsCancellationRequested)
+            {
+                try
+                {
+                    DeviceStatus? status = await _shareClient.GetDeviceStatusAsync(serverUrl, token);
+                    if (status != null && !token.IsCancellationRequested)
+                    {
+                        await Dispatcher.InvokeAsync(() =>
+                        {
+                            if (!token.IsCancellationRequested && _isConnected)
+                            {
+                                _currentDeviceStatus = status;
+                                ApplyDevicePreview(status);
+                            }
+                        });
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[MyFi] Device status poll error: {ex.Message}");
+                }
+
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(15), token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+            }
         }
 
         private void OnChatEventReceived(ChatEventItem chatEvent)
