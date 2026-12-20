@@ -508,7 +508,7 @@
             <Grid x:Name="ChatView" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="296" />
+                    <ColumnDefinition Width="304" />
                 </Grid.ColumnDefinitions>
 
                 <!-- CENTER CHAT & TRANSFER HISTORY COLUMN -->
@@ -1027,38 +1027,337 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Card 2: Drag & Drop Send Zone -->
+                        <!-- Card 2: Mini Device Preview (Mobile / Laptop) with Drag & Drop Overlay -->
                         <Border x:Name="DropZoneCard"
                                 Grid.Row="1"
                                 Background="#FFFFFF"
-                                BorderBrush="#D1D5DB"
-                                BorderThickness="1.5"
+                                BorderBrush="#E5E7EB"
+                                BorderThickness="1"
                                 CornerRadius="16"
-                                Padding="18"
+                                Padding="14,16"
                                 Margin="0,0,0,14"
                                 AllowDrop="True"
                                 Cursor="Hand"
                                 DragOver="DropTarget_DragOver"
+                                DragLeave="DropTarget_DragLeave"
                                 Drop="DropTarget_Drop"
                                 MouseLeftButtonUp="DropZoneCard_Click">
-                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                <Border Width="48" Height="48" CornerRadius="24" Background="#F3F4F6" HorizontalAlignment="Center" Margin="0,0,0,12">
-                                    <TextBlock Text="⬆" FontSize="20" Foreground="#4B5563" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <!-- Mobile Mini Preview -->
+                                <Grid x:Name="MobilePreviewContainer"
+                                      Grid.Row="0"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"
+                                      Visibility="Visible">
+                                    <Border Width="148"
+                                            Height="264"
+                                            CornerRadius="26"
+                                            Background="#181A1F"
+                                            Padding="5">
+                                        <Border.Effect>
+                                            <DropShadowEffect BlurRadius="22" ShadowDepth="8" Opacity="0.22" Color="#0F172A" />
+                                        </Border.Effect>
+                                        <Border CornerRadius="21" ClipToBounds="True">
+                                            <Border.Background>
+                                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                    <GradientStop Color="#162235" Offset="0.0" />
+                                                    <GradientStop Color="#1C2129" Offset="0.58" />
+                                                    <GradientStop Color="#472D1E" Offset="1.0" />
+                                                </LinearGradientBrush>
+                                            </Border.Background>
+                                            <Grid Margin="11,9,11,10">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="*" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+
+                                                <!-- Tiny punch-hole + Status Bar -->
+                                                <Grid Grid.Row="0">
+                                                    <TextBlock x:Name="MobilePreviewTimeText"
+                                                               Text="2:25"
+                                                               FontSize="9.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="#E5E7EB"
+                                                               VerticalAlignment="Center"
+                                                               HorizontalAlignment="Left" />
+                                                    <Ellipse Width="7"
+                                                             Height="7"
+                                                             Fill="#0B0D10"
+                                                             HorizontalAlignment="Center"
+                                                             VerticalAlignment="Center" />
+                                                    <TextBlock x:Name="MobilePreviewBatteryText"
+                                                               Text="--"
+                                                               FontSize="9.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="#F3F4F6"
+                                                               VerticalAlignment="Center"
+                                                               HorizontalAlignment="Right" />
+                                                </Grid>
+
+                                                <!-- Center: Device Model & Ringer Badge -->
+                                                <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="2,0">
+                                                    <TextBlock x:Name="MobilePreviewModelText"
+                                                               Text="Connected Phone"
+                                                               FontSize="12"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="#FFFFFF"
+                                                               TextAlignment="Center"
+                                                               TextWrapping="Wrap"
+                                                               LineHeight="15" />
+                                                    <TextBlock x:Name="MobilePreviewPlatformText"
+                                                               Text="Android"
+                                                               FontSize="9.5"
+                                                               Foreground="#CBD5E1"
+                                                               TextAlignment="Center"
+                                                               Margin="0,3,0,10" />
+
+                                                    <Border x:Name="MobilePreviewRingerBadge"
+                                                            Background="#26FFFFFF"
+                                                            BorderBrush="#33FFFFFF"
+                                                            BorderThickness="1"
+                                                            CornerRadius="12"
+                                                            Padding="9,4"
+                                                            HorizontalAlignment="Center"
+                                                            Visibility="Collapsed">
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <TextBlock x:Name="MobilePreviewRingerIcon"
+                                                                       Text="&#xE877;"
+                                                                       FontFamily="Segoe MDL2 Assets"
+                                                                       Foreground="#FFFFFF"
+                                                                       FontSize="10.5"
+                                                                       Margin="0,0,5,0"
+                                                                       VerticalAlignment="Center" />
+                                                            <TextBlock x:Name="MobilePreviewRingerText"
+                                                                       Text="Vibrate"
+                                                                       FontSize="10"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="#FFFFFF"
+                                                                       VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </StackPanel>
+
+                                                <!-- Bottom: Frosted Storage Card -->
+                                                <Border Grid.Row="2"
+                                                        Background="#22FFFFFF"
+                                                        BorderBrush="#2EFFFFFF"
+                                                        BorderThickness="1"
+                                                        CornerRadius="11"
+                                                        Padding="9,7">
+                                                    <StackPanel>
+                                                        <TextBlock Text="Storage"
+                                                                   FontSize="8.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="#CBD5E1" />
+                                                        <TextBlock x:Name="MobilePreviewStorageText"
+                                                                   Text="Waiting for device info"
+                                                                   FontSize="9.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="#FFFFFF"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   Margin="0,2,0,5" />
+                                                        <ProgressBar x:Name="MobilePreviewStorageBar"
+                                                                     Minimum="0"
+                                                                     Maximum="100"
+                                                                     Value="0"
+                                                                     Height="4"
+                                                                     Background="#33FFFFFF"
+                                                                     Foreground="#EA580C"
+                                                                     BorderThickness="0" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+                                    </Border>
+                                </Grid>
+
+                                <!-- Laptop Mini Preview -->
+                                <StackPanel x:Name="LaptopPreviewContainer"
+                                            Grid.Row="0"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            Visibility="Collapsed">
+                                    <!-- Laptop Lid -->
+                                    <Border Width="226"
+                                            Height="142"
+                                            CornerRadius="10,10,3,3"
+                                            Background="#181A1F"
+                                            Padding="5,6,5,5"
+                                            HorizontalAlignment="Center">
+                                        <Border.Effect>
+                                            <DropShadowEffect BlurRadius="20" ShadowDepth="7" Opacity="0.20" Color="#0F172A" />
+                                        </Border.Effect>
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="*" />
+                                            </Grid.RowDefinitions>
+                                            <Ellipse Grid.Row="0"
+                                                     Width="4"
+                                                     Height="4"
+                                                     Fill="#374151"
+                                                     HorizontalAlignment="Center"
+                                                     Margin="0,0,0,3" />
+                                            <Border Grid.Row="1" CornerRadius="5" ClipToBounds="True">
+                                                <Border.Background>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                        <GradientStop Color="#14262F" Offset="0.0" />
+                                                        <GradientStop Color="#1B222A" Offset="0.62" />
+                                                        <GradientStop Color="#452D1E" Offset="1.0" />
+                                                    </LinearGradientBrush>
+                                                </Border.Background>
+                                                <Grid Margin="10,7,10,8">
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="*" />
+                                                        <RowDefinition Height="Auto" />
+                                                    </Grid.RowDefinitions>
+
+                                                    <!-- Screen Top Bar -->
+                                                    <Grid Grid.Row="0">
+                                                        <TextBlock Text="Wi-Fi"
+                                                                   FontSize="8.5"
+                                                                   Foreground="#CBD5E1"
+                                                                   HorizontalAlignment="Left" />
+                                                        <TextBlock x:Name="LaptopPreviewBatteryText"
+                                                                   Text="--"
+                                                                   FontSize="8.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="#F3F4F6"
+                                                                   HorizontalAlignment="Right" />
+                                                    </Grid>
+
+                                                    <!-- Screen Center -->
+                                                    <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                        <TextBlock x:Name="LaptopPreviewModelText"
+                                                                   Text="Connected Laptop"
+                                                                   FontSize="12.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="#FFFFFF"
+                                                                   TextAlignment="Center"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock x:Name="LaptopPreviewPlatformText"
+                                                                   Text="Windows · Connected"
+                                                                   FontSize="9"
+                                                                   Foreground="#CBD5E1"
+                                                                   TextAlignment="Center"
+                                                                   Margin="0,2,0,0" />
+                                                    </StackPanel>
+
+                                                    <!-- Screen Bottom Storage Bar -->
+                                                    <Border Grid.Row="2"
+                                                            Background="#22FFFFFF"
+                                                            BorderBrush="#2EFFFFFF"
+                                                            BorderThickness="1"
+                                                            CornerRadius="7"
+                                                            Padding="8,5">
+                                                        <Grid>
+                                                            <Grid.RowDefinitions>
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                            </Grid.RowDefinitions>
+                                                            <Grid Grid.Row="0" Margin="0,0,0,4">
+                                                                <TextBlock Text="Storage"
+                                                                           FontSize="8"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="#CBD5E1"
+                                                                           HorizontalAlignment="Left" />
+                                                                <TextBlock x:Name="LaptopPreviewStorageText"
+                                                                           Text="Waiting..."
+                                                                           FontSize="8.5"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="#FFFFFF"
+                                                                           HorizontalAlignment="Right" />
+                                                            </Grid>
+                                                            <ProgressBar x:Name="LaptopPreviewStorageBar"
+                                                                         Grid.Row="1"
+                                                                         Minimum="0"
+                                                                         Maximum="100"
+                                                                         Value="0"
+                                                                         Height="3.5"
+                                                                         Background="#33FFFFFF"
+                                                                         Foreground="#EA580C"
+                                                                         BorderThickness="0" />
+                                                        </Grid>
+                                                    </Border>
+                                                </Grid>
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- Laptop Base / Hinge -->
+                                    <Border Width="244"
+                                            Height="9"
+                                            CornerRadius="1,1,6,6"
+                                            Margin="0,1,0,0"
+                                            HorizontalAlignment="Center">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="#D1D5DB" Offset="0" />
+                                                <GradientStop Color="#9CA3AF" Offset="1" />
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                        <Border Width="38"
+                                                Height="3"
+                                                CornerRadius="0,0,2,2"
+                                                Background="#6B7280"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Top" />
+                                    </Border>
+
+                                    <!-- Quick-glance stat chips -->
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
+                                        <Border Background="#F3F4F6" CornerRadius="11" Padding="9,4" Margin="0,0,6,0">
+                                            <TextBlock x:Name="LaptopBatteryChipText"
+                                                       Text="--"
+                                                       FontSize="10.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="#374151" />
+                                        </Border>
+                                        <Border Background="#F3F4F6" CornerRadius="11" Padding="9,4">
+                                            <TextBlock x:Name="LaptopStorageChipText"
+                                                       Text="Storage N/A"
+                                                       FontSize="10.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="#374151" />
+                                        </Border>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <!-- Subtle Drag Hint -->
+                                <TextBlock Grid.Row="1"
+                                           Text="Drag files anywhere to send"
+                                           FontSize="11.5"
+                                           Foreground="#9CA3AF"
+                                           HorizontalAlignment="Center"
+                                           Margin="0,10,0,0" />
+
+                                <!-- Active Drag-Over Overlay -->
+                                <Border x:Name="DropOverlay"
+                                        Grid.RowSpan="2"
+                                        Background="#EEFFF7ED"
+                                        BorderBrush="#EA580C"
+                                        BorderThickness="1.5"
+                                        CornerRadius="12"
+                                        Visibility="Collapsed">
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                        <Border Width="44" Height="44" CornerRadius="22" Background="#FFEDD5" HorizontalAlignment="Center" Margin="0,0,0,10">
+                                            <TextBlock Text="⬆" FontSize="19" Foreground="#EA580C" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <TextBlock Text="Drop to Send"
+                                                   FontSize="14"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#9A3412"
+                                                   HorizontalAlignment="Center" />
+                                    </StackPanel>
                                 </Border>
-                                <TextBlock Text="Drop Files Here to Send"
-                                           FontSize="14"
-                                           FontWeight="SemiBold"
-                                           Foreground="#111827"
-                                           HorizontalAlignment="Center"
-                                           TextAlignment="Center" />
-                                <TextBlock Text="or click to pick files for the connected phone"
-                                           FontSize="12"
-                                           Foreground="#6B7280"
-                                           HorizontalAlignment="Center"
-                                           TextAlignment="Center"
-                                           TextWrapping="Wrap"
-                                           Margin="0,4,0,0" />
-                            </StackPanel>
+                            </Grid>
                         </Border>
 
                         <!-- Card 3: Today's Stats & Save Folder -->

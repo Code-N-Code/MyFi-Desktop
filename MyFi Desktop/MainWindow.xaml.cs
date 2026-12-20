@@ -66,6 +66,7 @@ namespace MyFi_Desktop
         private string? _connectedPeerName;
         private string? _connectedServerUrl;
         private string? _chatPeerName;
+        private DeviceStatus? _currentDeviceStatus;
         private string _activeFilter = "All";
         private CancellationTokenSource? _connectCts;
         private CancellationTokenSource? _chatPollCts;
@@ -91,6 +92,52 @@ namespace MyFi_Desktop
             RefreshTodayAndStorageUi();
             ShowScreen(WorkspaceScreen.Home);
             Initialize3DViewer();
+            TryApplyStartupPreviewArg();
+        }
+
+        private void TryApplyStartupPreviewArg()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            if (args.Any(a => string.Equals(a, "--preview-mobile", StringComparison.OrdinalIgnoreCase)))
+            {
+                _isConnected = true;
+                _connectedPeerName = "Waqar's S25 Ultra";
+                _connectedServerUrl = "http://10.34.214.170:8080";
+                _chatPeerName = _connectedPeerName;
+                _currentDeviceStatus = new DeviceStatus
+                {
+                    DeviceKind = DeviceKind.Mobile,
+                    Platform = DevicePlatform.Android,
+                    DeviceModel = "Samsung Galaxy S25 Ultra",
+                    BatteryPercent = 84,
+                    IsCharging = true,
+                    FreeStorageBytes = 64L * 1024 * 1024 * 1024,
+                    TotalStorageBytes = 256L * 1024 * 1024 * 1024,
+                    RingerMode = RingerMode.Vibrate
+                };
+                LoadPeerTimeline(_chatPeerName);
+                ShowScreen(WorkspaceScreen.Chat);
+            }
+            else if (args.Any(a => string.Equals(a, "--preview-laptop", StringComparison.OrdinalIgnoreCase)))
+            {
+                _isConnected = true;
+                _connectedPeerName = "Danis's Laptop";
+                _connectedServerUrl = "http://192.168.1.42:8080";
+                _chatPeerName = _connectedPeerName;
+                _currentDeviceStatus = new DeviceStatus
+                {
+                    DeviceKind = DeviceKind.Laptop,
+                    Platform = DevicePlatform.Windows,
+                    DeviceModel = "Dell XPS 15",
+                    BatteryPercent = 92,
+                    IsCharging = true,
+                    FreeStorageBytes = 182L * 1024 * 1024 * 1024,
+                    TotalStorageBytes = 512L * 1024 * 1024 * 1024,
+                    RingerMode = RingerMode.Unknown
+                };
+                LoadPeerTimeline(_chatPeerName);
+                ShowScreen(WorkspaceScreen.Chat);
+            }
         }
 
         private async void Initialize3DViewer()
@@ -501,6 +548,7 @@ namespace MyFi_Desktop
             _isConnected = false;
             _connectedPeerName = null;
             _connectedServerUrl = null;
+            _currentDeviceStatus = null;
 
             BrowsePhoneOverlay.Visibility = Visibility.Collapsed;
             ResetConnectButton();
@@ -702,7 +750,7 @@ namespace MyFi_Desktop
             ChatComposerBar.Visibility = viewingConnectedPeer ? Visibility.Visible : Visibility.Collapsed;
             ChatOfflineBanner.Visibility = viewingConnectedPeer ? Visibility.Collapsed : Visibility.Visible;
             DropZoneCard.IsEnabled = viewingConnectedPeer;
-            DropZoneCard.Opacity = viewingConnectedPeer ? 1.0 : 0.55;
+            DropZoneCard.Opacity = viewingConnectedPeer ? 1.0 : 0.65;
 
             if (viewingConnectedPeer && !string.IsNullOrWhiteSpace(_chatPeerName))
             {
@@ -715,6 +763,8 @@ namespace MyFi_Desktop
 
                 UtilityConnectionStateText.Text = $"Connected to {_chatPeerName}";
                 UtilityIpText.Text = (_connectedServerUrl ?? "").Replace("http://", "");
+
+                ApplyDevicePreview(_currentDeviceStatus ?? DeviceStatus.CreatePlaceholder(DeviceKind.Mobile, _chatPeerName));
             }
             else if (!string.IsNullOrWhiteSpace(_chatPeerName))
             {
@@ -731,6 +781,50 @@ namespace MyFi_Desktop
 
                 UtilityConnectionStateText.Text = $"{_chatPeerName} (Offline)";
                 UtilityIpText.Text = "Not connected";
+
+                ApplyDevicePreview(DeviceStatus.CreatePlaceholder(DeviceKind.Mobile, _chatPeerName));
+            }
+        }
+
+        private void ApplyDevicePreview(DeviceStatus status)
+        {
+            bool showLaptop = status.IsLaptop;
+            MobilePreviewContainer.Visibility = showLaptop ? Visibility.Collapsed : Visibility.Visible;
+            LaptopPreviewContainer.Visibility = showLaptop ? Visibility.Visible : Visibility.Collapsed;
+
+            string model = string.IsNullOrWhiteSpace(status.DeviceModel)
+                ? (showLaptop ? "Connected Laptop" : "Connected Phone")
+                : status.DeviceModel;
+
+            if (showLaptop)
+            {
+                LaptopPreviewModelText.Text = model;
+                LaptopPreviewPlatformText.Text = $"{status.PlatformLabel} · {(_isConnected ? "Connected" : "Offline")}";
+                LaptopPreviewBatteryText.Text = status.BatteryChipText;
+                LaptopPreviewStorageText.Text = status.HasStorage ? status.StorageSummary : "Waiting for device info";
+                LaptopPreviewStorageBar.Value = status.StorageUsedPercent;
+                LaptopBatteryChipText.Text = status.BatteryChipText;
+                LaptopStorageChipText.Text = status.StorageFreeShort;
+            }
+            else
+            {
+                MobilePreviewTimeText.Text = DateTime.Now.ToString("h:mm");
+                MobilePreviewBatteryText.Text = status.BatteryText;
+                MobilePreviewModelText.Text = model;
+                MobilePreviewPlatformText.Text = status.PlatformLabel;
+                MobilePreviewStorageText.Text = status.HasStorage ? status.StorageSummary : "Waiting for device info";
+                MobilePreviewStorageBar.Value = status.StorageUsedPercent;
+
+                if (status.HasRinger)
+                {
+                    MobilePreviewRingerIcon.Text = status.RingerIcon;
+                    MobilePreviewRingerText.Text = status.RingerLabel;
+                    MobilePreviewRingerBadge.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    MobilePreviewRingerBadge.Visibility = Visibility.Collapsed;
+                }
             }
         }
 
@@ -1173,16 +1267,24 @@ namespace MyFi_Desktop
             if (_isConnected && e.Data.GetDataPresent(DataFormats.FileDrop))
             {
                 e.Effects = DragDropEffects.Copy;
+                DropOverlay.Visibility = Visibility.Visible;
             }
             else
             {
                 e.Effects = DragDropEffects.None;
+                DropOverlay.Visibility = Visibility.Collapsed;
             }
             e.Handled = true;
         }
 
+        private void DropTarget_DragLeave(object sender, DragEventArgs e)
+        {
+            DropOverlay.Visibility = Visibility.Collapsed;
+        }
+
         private void DropTarget_Drop(object sender, DragEventArgs e)
         {
+            DropOverlay.Visibility = Visibility.Collapsed;
             if (!_isConnected || !e.Data.GetDataPresent(DataFormats.FileDrop))
             {
                 return;
